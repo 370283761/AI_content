@@ -2,9 +2,9 @@
 
 > 文档用途：定义 AI 视频剧集创作平台内所有 AI Agent 的分工、协作、输入输出契约、提示词规范与失败处理策略。
 >
-> 当前版本：V0.1
-> 更新时间：2026-07-16
-> 对齐：[docs/MVP_REQUIREMENTS.md](./docs/MVP_REQUIREMENTS.md) V0.2、[docs/TECHNICAL_DESIGN.md](./docs/TECHNICAL_DESIGN.md) V0.1
+> 当前版本：V0.2
+> 更新时间：2026-07-17
+> 对齐：[docs/MVP_REQUIREMENTS.md](./docs/MVP_REQUIREMENTS.md) V0.3、[docs/TECHNICAL_DESIGN.md](./docs/TECHNICAL_DESIGN.md) V0.2
 
 ---
 
@@ -21,9 +21,10 @@
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                       Agent 编排层                           │
-│  NovelistAgent · AnalystAgent · PlannerAgent · WriterAgent   │
+│  NovelistAgent · AnalystAgent · DecisionAgent                │
+│  StoryArchitectAgent · PlannerAgent · WriterAgent            │
 │  StoryboardAgent · PromptSmithAgent · ContinuityAgent        │
-│  OptimizerAgent · ImpactAgent                                │
+│  LocalEditAgent · OptimizerAgent · ImpactAgent               │
 └──────────────────────────────────────────────────────────────┘
                             │  统一网关调用
                             ▼
@@ -49,7 +50,9 @@
 | Agent | 职责 | 首选模型 | 备选模型 | 输出模式 |
 |---|---|---|---|---|
 | NovelistAgent | 生成小说章节 | Claude | GPT-5.6 | 结构化章节 JSON |
-| AnalystAgent | 故事结构分析 | Claude | GPT-5.6 | 结构化分析 JSON |
+| AnalystAgent | 故事理解快照与关键缺口 | Claude | GPT-5.6 | 理解快照 JSON |
+| DecisionAgent | 生成高影响剧情决策候选 | Claude | GPT-5.6 | 决策问题与候选 JSON |
+| StoryArchitectAgent | 将确认内容整理为故事骨架 | Claude | GPT-5.6 | 故事节点与分集简报 JSON |
 | PlannerAgent | 整季与分集规划 | Claude | GPT-5.6 | 分集卡片数组 |
 | WriterAgent | 单集剧本生成 | Claude | GPT-5.6 | 结构化场景数组 |
 | LocalEditAgent | 局部剧本编辑 | Claude | GPT-5.6 | 局部改写文本 |
@@ -106,7 +109,7 @@
 
 ### 3.2 AnalystAgent
 
-- **职责**：故事结构分析（对齐 FR-SRC-003），输出故事摘要、角色、关系、冲突、卖点、推荐剧集结构、冲突/缺失点。
+- **职责**：从用户已有的剧情想法中生成可校正的理解快照，区分用户明确事实、AI 暂定推测和关键缺口。不得在本阶段直接生成已确认的 StoryBible。
 - **触发**：`POST /api/projects/:id/analyze`。
 - **输入**：
   ```ts
@@ -120,6 +123,24 @@
   ```ts
   z.object({
     summary: z.string(),
+    confirmedFacts: z.array(z.object({
+      id: z.string(),
+      statement: z.string(),
+      sourceQuote: z.string(),
+      category: z.enum(['plot','character','relationship','ending','style']),
+    })),
+    assumedFacts: z.array(z.object({
+      id: z.string(),
+      statement: z.string(),
+      rationale: z.string(),
+      category: z.enum(['plot','character','relationship','ending','style']),
+    })),
+    openQuestions: z.array(z.object({
+      id: z.string(),
+      question: z.string(),
+      impact: z.string(),
+      priority: z.enum(['high','medium','low']),
+    })),
     characters: z.array(z.object({
       name: z.string(),
       age: z.string().optional(),
@@ -139,11 +160,68 @@
       episodeCount: z.number(),
       shotsPerEpisode: z.tuple([z.number(), z.number()]),
     }),
-    issues: z.array(z.object({ kind: z.string(), message: z.string() })), // 冲突/缺失
+    issues: z.array(z.object({ kind: z.string(), message: z.string() })),
   });
   ```
-- **提示词要点**：明确区分「原文事实」与「AI 推断」，缺失信息不得凭空补全。
-- **验收**：输出可直接映射为 StoryBible + Character + Relationship 结构。
+- **提示词要点**：明确区分「用户明确事实」「AI 暂定」「尚未决定」；缺失信息不得伪装为事实。
+- **验收**：输出可以进入 DecisionAgent；只有用户确认后的事实才可映射为业务草稿。
+
+### 3.2.1 DecisionAgent
+
+- **职责**：基于 AnalystAgent 的高优先级缺口生成最多 3 个会改变剧情方向的问题。
+- **触发**：`POST /api/projects/:id/co-creation/decisions/generate`。
+- **输入**：`{ analysisSnapshot, confirmedFacts, previousAnswers?, maxQuestions: 3 }`。
+- **输出 Schema**：
+  ```ts
+  z.object({
+    decisions: z.array(z.object({
+      id: z.string(),
+      question: z.string(),
+      reason: z.string(),
+      options: z.array(z.object({
+        id: z.string(),
+        title: z.string(),
+        impact: z.string(),
+        recommended: z.boolean(),
+      })).min(2).max(4),
+      canDefer: z.boolean(),
+    })).max(3),
+  });
+  ```
+- **约束**：普通细节不提问；每个选项必须说明剧情影响；每题必须且只能有一个推荐项；延后时采用的推荐项仍标记为 `ai_assumed`。
+- **验收**：用户不回答所有问题也可以继续生成故事骨架。
+
+### 3.2.2 StoryArchitectAgent
+
+- **职责**：根据已确认事实、AI 暂定内容和用户决策生成故事节点及分集简报。
+- **触发**：`POST /api/projects/:id/co-creation/story-map/generate`。
+- **输入**：`{ confirmedFacts, assumedFacts, decisions, projectParams }`。
+- **输出 Schema**：
+  ```ts
+  z.object({
+    nodes: z.array(z.object({
+      order: z.number(),
+      title: z.string(),
+      summary: z.string(),
+      dramaticFunction: z.string(),
+      status: z.enum(['user_confirmed','ai_assumed','open']),
+      sourceIds: z.array(z.string()),
+    })),
+    episodeBriefs: z.array(z.object({
+      order: z.number(),
+      title: z.string(),
+      dramaticFunction: z.string(),
+      coreEvent: z.string(),
+      hook: z.string(),
+      cliffhanger: z.string(),
+      status: z.enum(['user_confirmed','ai_assumed','open']),
+      sourceIds: z.array(z.string()),
+    })),
+    unresolved: z.array(z.string()),
+  });
+  ```
+- **约束**：不得将 `ai_assumed` 静默升级为用户确认；输出先保存为共创草稿，用户确认后才映射到 StoryBible、Character、Relationship 和 Episode。
+- **验收**：节点来源可追踪，用户修改决策后可以识别受影响节点。
 
 ### 3.3 PlannerAgent
 
@@ -442,9 +520,15 @@
 ```text
 [NovelistAgent 生成小说]
    → 保存 SourceDocument
-[AnalystAgent 分析]
-   → 生成 StoryBible + Character + Relationship
-[用户确认 + 锁定关键字段]
+[AnalystAgent 生成理解快照]
+   → 用户明确事实 + AI 暂定推测 + 关键缺口
+[用户校正并锁定关键事实]
+[DecisionAgent 生成最多 3 个高影响问题]
+   → 用户回答或延后，延后项保持 ai_assumed
+[StoryArchitectAgent 生成故事骨架与分集简报]
+   → 保存 StoryWorkspace 共创草稿
+[用户显式确认共创结果]
+   → 业务服务经 lockGuard 和事务映射为 StoryBible + Character + Relationship + Episode 草稿
 [PlannerAgent 生成整季与分集]
    → 生成 Season + Episode，一致性问题清单
 [用户选择一集]

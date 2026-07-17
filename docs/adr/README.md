@@ -18,5 +18,6 @@
 | [0004](./0004-single-tenant-workspace.md) | 本地单租户使用默认 Workspace/User | Accepted |
 | [0005](./0005-shot-production-state-machine.md) | 镜头生产状态机与转移规则 | Accepted |
 | [0006](./0006-production-workbench-layout.md) | 生产页采用专业工作台为主布局 | Accepted |
+| [0007](./0007-story-co-creation-canvas.md) | 故事共创采用剧情决策画布 | Accepted |
 
 如实现与 Accepted ADR 冲突，应先新增 ADR 说明替代原因，不得静默改变行为。

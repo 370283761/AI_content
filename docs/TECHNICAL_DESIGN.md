@@ -1,9 +1,9 @@
 # AI 视频剧集创作平台 技术设计文档
 
-> 文档用途：作为架构、后端、前端、AI 工程与 DevOps 的共同技术上下文，基于 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) V0.2 需求基线派生。
+> 文档用途：作为架构、后端、前端、AI 工程与 DevOps 的共同技术上下文，基于 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) V0.3 需求基线派生。
 >
-> 当前版本：V0.1 技术方案基线
-> 更新时间：2026-07-16
+> 当前版本：V0.2（并入故事共创画布）
+> 更新时间：2026-07-17
 > 状态：已确认（M0.5 架构基线；Seedance 平台能力仍按配置迭代）
 
 ---
@@ -81,6 +81,7 @@
 | 异步任务 | 内存队列 vs Redis 队列 | Redis + BullMQ | 长任务需持久化与重试 |
 | 对象存储 | 本地磁盘 vs S3 兼容 | S3 兼容（MinIO） | 便于替换生产环境存储 |
 | 富文本编辑 | Tiptap vs Lexical | Tiptap | 生态成熟，结构化 JSON 便于持久化 |
+| 故事共创界面 | 决策画布 vs 线性工作坊 vs 故事地图 | 剧情决策画布 | 同时保留原始意图、结构结果和用户决策的可见映射 |
 
 ---
 
@@ -147,12 +148,13 @@
 - **接口**：`POST /api/projects`、`GET /api/projects`、`PATCH /api/projects/:id`、`GET /api/projects/:id/state`。
 - **备注**：无账号系统，种子数据创建默认 Workspace 与 User；Project 保留 `workspace_id`、`owner_id` 字段，客户端不传归属 ID。
 
-### 4.2 ingestion（内容导入与分析）
+### 4.2 ingestion / co-creation（内容导入与故事共创）
 
-- **职责**：小说生成（FR-SRC-002）、故事结构分析（FR-SRC-003）、原文保存。
-- **关键实体**：`SourceDocument`、`StoryAnalysis`。
-- **依赖**：AI 模型网关、异步任务。
-- **接口**：`POST /api/projects/:id/source`、`POST /api/projects/:id/analyze`。
+- **职责**：小说生成（FR-SRC-002）、原文独立保存、AI 理解快照、关键剧情决策、故事骨架与分集简报草稿。
+- **关键实体**：`SourceDocument`、`StoryWorkspace`、`StoryFact`、`StoryDecision`、`StoryNode`。
+- **依赖**：AI 模型网关、异步任务、`lockGuard`、版本快照。
+- **接口**：`POST /api/projects/:id/source`、`POST /api/projects/:id/analyze`、`/api/projects/:id/co-creation/*`。
+- **边界**：共创阶段只保存可追溯草稿；用户显式确认后，业务服务才通过事务映射到 StoryBible、Character、Relationship 和 Episode 草稿。
 
 ### 4.3 bible（故事/角色/视觉设定）
 
@@ -220,6 +222,10 @@ Workspace (默认单租户)
 └── User (默认用户)
     └── Project (workspace_id, owner_id, name, params, quota_used, quota_limit=1GB)
     ├── SourceDocument (kind: novel_generated | pasted | idea)
+    ├── StoryWorkspace (analysis_snapshot, phase, version)
+    │   ├── StoryFact (status: user_confirmed | ai_assumed | open)
+    │   ├── StoryDecision (question, options, selected_option, status)
+    │   └── StoryNode (order, dramatic_function, source_refs, status)
     ├── StoryBible (jsonb)
     ├── Character (visual_json, locked_fields)
     ├── Relationship
@@ -267,6 +273,33 @@ locked_fields      jsonb  -- 字段路径数组；整体 locked 时全部字段�
 current_prompt_id  uuid fk -> PromptVersion
 created_at, updated_at
 ```
+
+**StoryWorkspace**
+```text
+id                uuid pk
+project_id        uuid fk unique
+source_version_id uuid/text  -- 生成快照时的原始输入版本
+phase             varchar(30) -- input | snapshot | decisions | story_map | ready
+analysis_snapshot jsonb       -- AnalystAgent 校验后的理解快照
+version_no        int
+created_at, updated_at
+```
+
+**StoryFact / StoryDecision / StoryNode**
+```text
+StoryFact:
+  id, workspace_id, category, statement, status, source_quote, locked, order
+StoryDecision:
+  id, workspace_id, question, reason, options_json, selected_option_id,
+  status (pending | answered | deferred), order
+StoryNode:
+  id, workspace_id, order, title, summary, dramatic_function,
+  status (user_confirmed | ai_assumed | open), source_refs_json
+```
+
+- `StoryFact.status`、`StoryNode.status` 是创作来源/确定性状态，不替代实体级 `contentStatus`。
+- `deferred` 决策采用推荐选项时，生成内容仍标记为 `ai_assumed`。
+- 用户确认共创结果后，业务服务通过事务把 StoryWorkspace 草稿映射到 StoryBible、Character、Relationship 和 Episode 草稿。
 
 **ContentVersion**
 ```text
@@ -489,7 +522,9 @@ interface AIGateway {
 | 任务 | 输入上下文 |
 |---|---|
 | 小说生成 | 创意 + 题材 + 目标长度 + 风格模板 |
-| 故事分析 | 原始文本 + 项目偏好 |
+| 理解快照 | 原始文本 + 项目偏好 |
+| 剧情决策 | 理解快照 + 用户已确认事实 + 既有回答（最多 3 题） |
+| 故事骨架 | 用户确认事实 + AI 暂定内容 + 剧情决策 + 项目参数 |
 | 剧集规划 | 故事圣经 + 角色圣经 + 关键事实 |
 | 单集剧本 | 整季规划 + 目标分集 + 相关角色 |
 | 分镜生成 | 目标单集剧本 + 相关角色 + 场景 + 视觉圣经 |
@@ -560,7 +595,15 @@ interface IPlatformAdapter {
 | GET | `/api/projects/:id` | 项目详情（含 last_stage） |
 | PATCH | `/api/projects/:id` | 更新项目（重命名、归档、参数） |
 | POST | `/api/projects/:id/novel/generate` | 生成小说章节 |
-| POST | `/api/projects/:id/analyze` | 故事分析 |
+| POST | `/api/projects/:id/analyze` | 生成 AI 理解快照（兼容入口） |
+| GET | `/api/projects/:id/co-creation` | 获取共创画布快照、决策和故事节点 |
+| PATCH | `/api/projects/:id/co-creation/source` | 保存原始想法与内容标记 |
+| POST | `/api/projects/:id/co-creation/analyze` | 生成或刷新 AI 理解快照 |
+| PATCH | `/api/projects/:id/co-creation/facts/:factId` | 校正、确认或锁定事实 |
+| POST | `/api/projects/:id/co-creation/decisions/generate` | 生成最多 3 个关键剧情决策 |
+| PATCH | `/api/projects/:id/co-creation/decisions/:decisionId` | 回答或延后决策 |
+| POST | `/api/projects/:id/co-creation/story-map/generate` | 生成故事节点与分集简报 |
+| POST | `/api/projects/:id/co-creation/confirm` | 将确认结果映射为业务草稿 |
 | GET/PATCH | `/api/projects/:id/bible/story` | 故事圣经 |
 | GET/POST/PATCH/DELETE | `/api/projects/:id/characters` | 角色 CRUD |
 | PATCH | `/api/characters/:id/lock` | 锁定/解锁角色字段 |
@@ -632,6 +675,7 @@ app/
 │   └── [projectId]/
 │       ├── layout.tsx               # 项目导航 + 进度侧栏
 │       ├── page.tsx                 # 项目概览（含 last_stage 跳转）
+│       ├── co-creation/page.tsx     # 剧情决策画布（三栏）
 │       ├── setup/page.tsx           # 项目设定（故事/角色/视觉）
 │       ├── planning/page.tsx        # 剧集规划
 │       ├── episodes/[episodeId]/
@@ -654,6 +698,10 @@ app/
 - `AITaskButton`：触发异步任务，显示进度与结果。
 - `LockableField`：字段级锁定 UI（对齐 FR-BIBLE-004）。
 - `ImpactDialog`：上游修改影响提示对话框。
+- `CoCreationCanvas`：剧情决策画布三栏容器；原始想法、AI 结构和当前决策。
+- `UnderstandingSnapshot`：展示用户事实、AI 暂定和未决缺口。
+- `StoryDecisionPanel`：单题决策、选项影响和延后操作。
+- `StoryNodeRail`：故事骨架与分集简报。
 - `PromptCard`、`ShotCard`、`EpisodeCard`：核心业务卡片。
 
 ### 10.4 UX 关键点
@@ -662,6 +710,8 @@ app/
 - AI 任务超过 2s 显示进度条。
 - 自动保存三态：保存中 / 已保存 / 保存失败并可重试。
 - 空状态、加载、错误、重试的统一组件。
+- 共创画布默认三栏并行；窄屏按“原始想法 → AI 结构 → 当前决策”折叠为页签，但不改变数据状态。
+- 共创阶段不直接展示全部 StoryBible 字段；确认故事基础后再进入详细设定。
 
 ---
 
@@ -974,15 +1024,24 @@ PROJECT_QUOTA_BYTES=1073741824
 - 完成 identity、bible、planning、script、shot 的数据表与人工编辑闭环。
 - 集成 Next.js + Prisma + Postgres + Redis + MinIO 一站式开发环境。
 
-### M2 AI 主链路
-- 完成 AI 模型网关、Seedance 适配器、结构化输出校验。
-- 跑通"故事创意 → 小说章节 → 项目设定 → 剧集规划 → 剧本 → 分镜 → 提示词"完整链路。
+### M2 AI 基础与故事共创画布
+- 完成 AI 模型网关、结构化输出校验、修复重试和 AITask 追踪。
+- 完成剧情决策画布及 StoryWorkspace、StoryFact、StoryDecision、StoryNode 数据模型。
+- 跑通“原始想法 → AI 理解快照 → 最多 3 个关键决策 → 故事骨架与分集简报 → 用户确认 → 详细设定草稿”纵向链路。
+- M2 不直接实现完整剧本、分镜和 Seedance 提示词链路；这些能力进入后续里程碑。
 
-### M3 生产闭环
-- 完成 production 模块、失败反馈优化、镜头状态机、进度汇总。
+### M3 故事到即梦提示词主链路
+- 完成剧集规划、单集剧本、自动分镜、SeedanceAdapter 和提示词版本。
+- 从已确认的共创草稿出发，跑通“规划 → 剧本 → 分镜 → 即梦提示词”。
 
-### M4 交付与质量
-- 完成 export 模块（XLSX + MD + TXT + ZIP）、连续性检查、影响传播、锁定/版本恢复、示例项目。
+### M4 即梦生产闭环
+- 完成生成结果上传、镜头状态机、失败反馈优化和制作进度汇总。
+
+### M5 一致性、影响传播与版本恢复
+- 完成连续性检查、风险提示、影响传播、锁定保护和版本恢复。
+
+### M6 小说生成、导出与发布质量
+- 完成小说章节生成、XLSX/MD/TXT/ZIP 导出、示例项目和 MVP 验收。
 
 ---
 
@@ -1015,7 +1074,7 @@ PROJECT_QUOTA_BYTES=1073741824
 
 ## 22. 结语
 
-本技术方案严格对齐 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) V0.2 的所有 FR、非功能需求与已确认决策。若实现过程与本文档冲突，应按 AI 开发执行约束（需求 21 章第 8 条）先记录冲突、影响与建议，再修改文档或代码。
+本技术方案严格对齐 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) V0.3 的所有 FR、非功能需求与已确认决策。若实现过程与本文档冲突，应按 AI 开发执行约束（需求 21 章第 8 条）先记录冲突、影响与建议，再修改文档或代码。
 
 配套文档：
 - [AGENTS.md](./AGENTS.md)：AI Agent 分工、协作与提示词规范。
