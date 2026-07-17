@@ -8,6 +8,9 @@ test("人工创作闭环：项目到生产工作台", async ({ page }) => {
   await expect(page).toHaveURL(/\/projects\/[^/]+\/setup/);
 
   await page.getByLabel("一句话故事").fill("少女在婚礼前夜夺回身份与人生。 ");
+  await expect(page.getByRole("button", { name: "已保存" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("一句话故事")).toHaveValue("少女在婚礼前夜夺回身份与人生。 ");
   await page.getByRole("button", { name: "角色与关系" }).click();
   await page.getByLabel("姓名").fill("林晚");
   await page.getByLabel("身份").fill("被替换身份的真正继承人");
@@ -24,7 +27,10 @@ test("人工创作闭环：项目到生产工作台", async ({ page }) => {
   await page.getByRole("button", { name: "新增场景" }).click();
   await page.getByLabel("画面描述").fill("林晚在镜中看见被撕掉一角的出生证明。 ");
   await page.getByRole("link", { name: "下一步：分镜编辑" }).click();
-  await page.getByRole("button", { name: "新增镜头" }).click();
+  for (let index = 0; index < 12; index += 1) {
+    await page.getByRole("button", { name: "新增镜头" }).click();
+  }
+  await expect(page.getByText("镜头总数 12")).toBeVisible();
   await page.getByLabel("人物动作").fill("林晚拾起出生证明，猛然抬头看向镜子。 ");
   await page.getByRole("link", { name: "下一步：生产工作台" }).click();
 

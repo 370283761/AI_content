@@ -15,4 +15,12 @@ describe("manual content schemas", () => {
     const result = storyBiblePatchSchema.safeParse({ immutableFacts: Array(101).fill("事实") });
     expect(result.success).toBe(false);
   });
+
+  it("accepts explicit field source markers", () => {
+    const result = storyBiblePatchSchema.safeParse({
+      logline: "少女在婚礼前夜夺回身份。",
+      fieldSources: { logline: "user", immutableFacts: "source" },
+    });
+    expect(result.success).toBe(true);
+  });
 });

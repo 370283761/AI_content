@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Clapperboard, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Clapperboard, GripVertical, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,6 +19,7 @@ async function api(url: string, init?: RequestInit) {
 export function PlanningEditor({ projectId, initialEpisodes }: { projectId: string; initialEpisodes: Episode[] }) {
   const [episodes, setEpisodes] = useState(initialEpisodes);
   const [message, setMessage] = useState("");
+  const [draggedId, setDraggedId] = useState("");
   const router = useRouter();
 
   async function addEpisode(formData: FormData) {
@@ -39,6 +40,15 @@ export function PlanningEditor({ projectId, initialEpisodes }: { projectId: stri
     router.refresh();
   }
 
+  async function removeEpisode(episode: Episode) {
+    if (!window.confirm(`删除分集“${episode.title}”？其场景和镜头将随分集隐藏。`)) return;
+    try {
+      await api(`/api/episodes/${episode.id}`, { method: "DELETE" });
+      setEpisodes((items) => items.filter((item) => item.id !== episode.id).map((item, index) => ({ ...item, order: index + 1 })));
+      setMessage("分集已移除");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "删除失败"); }
+  }
+
   async function editEpisode(episode: Episode) {
     const title = window.prompt("分集标题", episode.title);
     if (!title) return;
@@ -57,7 +67,7 @@ export function PlanningEditor({ projectId, initialEpisodes }: { projectId: stri
         {episodes.map((episode) => {
           const duration = episode.scenes.reduce((sum, scene) => sum + scene.durationEst, 0);
           const shots = episode.scenes.reduce((sum, scene) => sum + scene.shots.length, 0);
-          return <article className="card episode-card" key={episode.id}><div className="episode-index">EP {String(episode.order).padStart(2,"0")}</div><h2>{episode.title}</h2><p><strong>开场钩子：</strong>{episode.hook || "待补充"}</p><p><strong>核心冲突：</strong>{episode.conflict || "待补充"}</p><p><strong>主要剧情：</strong>{episode.mainPlot || "待补充"}</p><p><strong>结尾悬念：</strong>{episode.cliffhanger || "待补充"}</p><div className="meta"><span>目标 {episode.targetDuration}s</span><span>当前 {duration}s</span><span>{shots} 镜头</span></div><div className="inline-actions" style={{ marginTop: 14 }}><button className="button secondary small" disabled={episode.order === 1} onClick={() => void move(episode, episode.order - 1)}><ArrowUp size={13} /></button><button className="button secondary small" disabled={episode.order === episodes.length} onClick={() => void move(episode, episode.order + 1)}><ArrowDown size={13} /></button><button className="button secondary small" onClick={()=>void editEpisode(episode)}>编辑分集</button><Link className="button small" href={`/projects/${projectId}/episodes/${episode.id}/script`}><Clapperboard size={13} /> 编辑剧本</Link></div></article>;
+          return <article className={`card episode-card ${draggedId === episode.id ? "dragging" : ""}`} draggable key={episode.id} onDragEnd={() => setDraggedId("")} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedId(episode.id)} onDrop={() => { const dragged = episodes.find((item) => item.id === draggedId); if (dragged && dragged.id !== episode.id) void move(dragged, episode.order); }}><div className="episode-index"><GripVertical size={13} /> EP {String(episode.order).padStart(2,"0")}</div><h2>{episode.title}</h2><p><strong>开场钩子：</strong>{episode.hook || "待补充"}</p><p><strong>核心冲突：</strong>{episode.conflict || "待补充"}</p><p><strong>主要剧情：</strong>{episode.mainPlot || "待补充"}</p><p><strong>结尾悬念：</strong>{episode.cliffhanger || "待补充"}</p><div className="meta"><span>目标 {episode.targetDuration}s</span><span>当前 {duration}s</span><span>{shots} 镜头</span></div><div className="inline-actions" style={{ marginTop: 14 }}><button className="button secondary small" disabled={episode.order === 1} onClick={() => void move(episode, episode.order - 1)}><ArrowUp size={13} /></button><button className="button secondary small" disabled={episode.order === episodes.length} onClick={() => void move(episode, episode.order + 1)}><ArrowDown size={13} /></button><button className="button secondary small" onClick={()=>void editEpisode(episode)}>编辑分集</button><button className="button danger small" onClick={() => void removeEpisode(episode)}><Trash2 size={13} /></button><Link className="button small" href={`/projects/${projectId}/episodes/${episode.id}/script`}><Clapperboard size={13} /> 编辑剧本</Link></div></article>;
         })}
         {episodes.length === 0 && <div className="card empty"><strong>还没有分集</strong>创建第一集，建议目标时长设为 60 秒。</div>}
       </div>

@@ -1,6 +1,5 @@
 import { sceneSchema } from "@/src/modules/content/schemas";
-import { createScene } from "@/src/modules/content/service";
-import { prisma } from "@/src/shared/db/prisma";
+import { createScene, listScenes } from "@/src/modules/content/service";
 import { errorResponse } from "@/src/shared/http/api-error";
 import { parseJson } from "@/src/shared/http/validation";
 
@@ -8,14 +7,7 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Context) {
   try {
-    const episodeId = (await context.params).id;
-    return Response.json(
-      await prisma.scene.findMany({
-        where: { episodeId, deletedAt: null },
-        include: { shots: { where: { deletedAt: null }, orderBy: { order: "asc" } } },
-        orderBy: { order: "asc" },
-      }),
-    );
+    return Response.json(await listScenes((await context.params).id));
   } catch (error) {
     return errorResponse(error);
   }

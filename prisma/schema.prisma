@@ -226,6 +226,7 @@ model StyleProfile {
   composition    String        @default("") @db.Text
   aspectRatio    String        @default("9:16") @map("aspect_ratio") @db.VarChar(20)
   negativePrompt String        @default("") @map("negative_prompt") @db.Text
+  fieldSources   Json          @default("{}") @map("field_sources")
   contentStatus  ContentStatus @default(draft) @map("content_status")
   lockedFields   Json          @default("[]") @map("locked_fields")
   project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)

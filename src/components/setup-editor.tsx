@@ -8,9 +8,10 @@ import { SaveIndicator } from "@/src/components/save-indicator";
 import { StageStepper } from "@/src/components/stage-stepper";
 import { useAutoSave } from "@/src/hooks/use-auto-save";
 
-type Bible = { logline: string; theme: string; tone: string; worldbuilding: string; coreConflict: string; mainGoal: string; immutableFacts: string[]; lockedFields: string[] };
-type Style = { templateName: string; texture: string; colorLighting: string; composition: string; aspectRatio: string; negativePrompt: string; lockedFields: string[] };
-type Character = { id: string; name: string; age: string | null; identity: string; role: string; personality: string; goal: string; visualPrompt: string; lockedFields: string[] };
+type FieldSource = "source" | "inferred" | "user";
+type Bible = { logline: string; theme: string; tone: string; worldbuilding: string; coreConflict: string; mainGoal: string; immutableFacts: string[]; fieldSources: Record<string, FieldSource>; lockedFields: string[] };
+type Style = { templateName: string; texture: string; colorLighting: string; composition: string; aspectRatio: string; negativePrompt: string; fieldSources: Record<string, FieldSource>; lockedFields: string[] };
+type Character = { id: string; name: string; age: string | null; identity: string; role: string; personality: string; goal: string; visualPrompt: string; fieldSources: Record<string, FieldSource>; lockedFields: string[] };
 type Relationship = { id: string; type: string; strength: number; from: { name: string }; to: { name: string } };
 type Asset = { id: string; name: string; description: string; visualPrompt: string };
 type Project = { id: string; name: string; storyBible: Bible; styleProfile: Style; characters: Character[]; relationships: Relationship[]; locations: Asset[]; props: Asset[] };
@@ -20,6 +21,11 @@ async function api(url: string, init?: RequestInit) {
   const result = response.status === 204 ? null : await response.json();
   if (!response.ok) throw new Error(result?.error?.message ?? "请求失败");
   return result;
+}
+
+function sourceBadge(source?: FieldSource) {
+  const labels: Record<FieldSource, string> = { source: "原始输入", inferred: "AI 推断", user: "用户编辑" };
+  return source ? <span className={`source-badge ${source}`}>{labels[source]}</span> : null;
 }
 
 export function SetupEditor({ projectId }: { projectId: string }) {
@@ -39,6 +45,7 @@ export function SetupEditor({ projectId }: { projectId: string }) {
     if (!value) return;
     const body = { ...value } as Partial<Bible>;
     delete body.lockedFields;
+    delete body.fieldSources;
     value.lockedFields.forEach((field) => delete body[field as keyof Bible]);
     await api(`/api/projects/${projectId}/bible/story`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   }, Boolean(bible));
@@ -46,6 +53,7 @@ export function SetupEditor({ projectId }: { projectId: string }) {
     if (!value) return;
     const body = { ...value } as Partial<Style>;
     delete body.lockedFields;
+    delete body.fieldSources;
     value.lockedFields.forEach((field) => delete body[field as keyof Style]);
     await api(`/api/projects/${projectId}/bible/style`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   }, Boolean(style));
@@ -154,20 +162,20 @@ export function SetupEditor({ projectId }: { projectId: string }) {
           ["logline", "一句话故事", false], ["theme", "主题", false], ["tone", "基调", false], ["coreConflict", "核心冲突", false], ["mainGoal", "主线目标", false], ["worldbuilding", "世界观", true],
         ] as const).map(([field, label, full]) => <div className={`card bible-field ${full ? "full" : ""}`} key={field}>
           <button className={`lock ${bible.lockedFields.includes(field) ? "locked" : ""}`} onClick={() => void toggleLock("story", field)} title="锁定字段">{bible.lockedFields.includes(field) ? <Lock size={12} /> : <LockOpen size={12} />}</button>
-          <div className="field" style={{ margin: 0 }}><label>{label}</label><textarea className="textarea" disabled={bible.lockedFields.includes(field)} value={bible[field]} onChange={(event) => setBible({ ...bible, [field]: event.target.value })} /></div>
+          <div className="field" style={{ margin: 0 }}><label>{label} {sourceBadge(bible.fieldSources?.[field])}</label><textarea className="textarea" disabled={bible.lockedFields.includes(field)} value={bible[field]} onChange={(event) => setBible({ ...bible, [field]: event.target.value, fieldSources: { ...bible.fieldSources, [field]: "user" } })} /></div>
         </div>)}
-        <div className="card bible-field full"><div className="field" style={{ margin: 0 }}><label>不可改变事实（每行一条）</label><textarea className="textarea" value={bible.immutableFacts.join("\n")} onChange={(event) => setBible({ ...bible, immutableFacts: event.target.value.split("\n").filter(Boolean) })} /></div></div>
+        <div className="card bible-field full"><div className="field" style={{ margin: 0 }}><label>不可改变事实（每行一条） {sourceBadge(bible.fieldSources?.immutableFacts)}</label><textarea className="textarea" value={bible.immutableFacts.join("\n")} onChange={(event) => setBible({ ...bible, immutableFacts: event.target.value.split("\n").filter(Boolean), fieldSources: { ...bible.fieldSources, immutableFacts: "user" } })} /></div></div>
       </div>}
       {tab === "style" && <div className="bible-grid">
         {([ ["templateName","风格模板"], ["aspectRatio","画面比例"], ["texture","画面质感"], ["colorLighting","色彩与光线"], ["composition","构图倾向"], ["negativePrompt","项目级负面约束"] ] as const).map(([field,label]) => <div className={`card bible-field ${field === "negativePrompt" ? "full" : ""}`} key={field}>
           <button className={`lock ${style.lockedFields.includes(field) ? "locked" : ""}`} onClick={() => void toggleLock("style", field)}>{style.lockedFields.includes(field) ? <Lock size={12} /> : <LockOpen size={12} />}</button>
-          <div className="field" style={{ margin: 0 }}><label>{label}</label><textarea className="textarea" disabled={style.lockedFields.includes(field)} value={style[field]} onChange={(event) => setStyle({ ...style, [field]: event.target.value })} /></div>
+          <div className="field" style={{ margin: 0 }}><label>{label} {sourceBadge(style.fieldSources?.[field])}</label><textarea className="textarea" disabled={style.lockedFields.includes(field)} value={style[field]} onChange={(event) => setStyle({ ...style, [field]: event.target.value, fieldSources: { ...style.fieldSources, [field]: "user" } })} /></div>
         </div>)}
       </div>}
       {tab === "characters" && <div className="grid" style={{ gridTemplateColumns: "1fr 340px", alignItems: "start" }}>
         <div className="grid">
           <div className="grid characters">
-          {project.characters.map((character) => <article className="card character-card" key={character.id}><div className="character-head"><div><span className="tag">{character.role}</span><h3>{character.name} · {character.age || "年龄待定"}</h3></div><div className="inline-actions"><button className="button secondary small" onClick={() => void editCharacter(character)}>编辑</button><button className="button danger small" onClick={() => void deleteCharacter(character.id)}><Trash2 size={13} /></button></div></div><p className="page-copy">{character.identity || "身份待补充"}</p><p><strong>性格：</strong>{character.personality || "待补充"}</p><p><strong>目标：</strong>{character.goal || "待补充"}</p><div className="help">固定视觉描述：{character.visualPrompt || "待补充"}</div><button className={`lock ${character.lockedFields.includes("visualPrompt") ? "locked" : ""}`} style={{position:"static",marginTop:10}} onClick={() => void toggleCharacterLock(character,"visualPrompt")}>{character.lockedFields.includes("visualPrompt")?<Lock size={12}/>:<LockOpen size={12}/>} 固定视觉描述</button></article>)}
+          {project.characters.map((character) => <article className="card character-card" key={character.id}><div className="character-head"><div><span className="tag">{character.role}</span><h3>{character.name} · {character.age || "年龄待定"} {sourceBadge(character.fieldSources?.name)}</h3></div><div className="inline-actions"><button className="button secondary small" onClick={() => void editCharacter(character)}>编辑</button><button className="button danger small" onClick={() => void deleteCharacter(character.id)}><Trash2 size={13} /></button></div></div><p className="page-copy">{character.identity || "身份待补充"} {sourceBadge(character.fieldSources?.identity)}</p><p><strong>性格：</strong>{character.personality || "待补充"} {sourceBadge(character.fieldSources?.personality)}</p><p><strong>目标：</strong>{character.goal || "待补充"} {sourceBadge(character.fieldSources?.goal)}</p><div className="help">固定视觉描述：{character.visualPrompt || "待补充"} {sourceBadge(character.fieldSources?.visualPrompt)}</div><button className={`lock ${character.lockedFields.includes("visualPrompt") ? "locked" : ""}`} style={{position:"static",marginTop:10}} onClick={() => void toggleCharacterLock(character,"visualPrompt")}>{character.lockedFields.includes("visualPrompt")?<Lock size={12}/>:<LockOpen size={12}/>} 固定视觉描述</button></article>)}
           {project.characters.length === 0 && <div className="card empty"><strong>还没有角色</strong>从主角开始建立角色圣经。</div>}
           </div>
           <div className="card card-pad"><h3>角色关系</h3>{project.relationships.map((relationship)=><div className="inline-actions" style={{padding:"8px 0",borderBottom:"1px solid var(--line)",justifyContent:"space-between"}} key={relationship.id}><div className="meta"><strong>{relationship.from.name} → {relationship.to.name}</strong><span>{relationship.type}</span><span>强度 {relationship.strength}</span></div><button className="button danger small" onClick={()=>void deleteRelationship(relationship.id)}><Trash2 size={12}/></button></div>)}{project.relationships.length===0&&<p className="page-copy">还没有人物关系。</p>}</div>

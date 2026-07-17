@@ -122,9 +122,21 @@ a { color: inherit; text-decoration: none; }
 .character-card { padding: 17px; }
 .character-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
 .tag { display: inline-flex; padding: 4px 7px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-size: 9px; font-weight: 850; }
+.source-badge { display: inline-flex; margin-left: 5px; padding: 2px 5px; border-radius: 99px; font-size: 8px; font-weight: 750; vertical-align: middle; }
+.source-badge.source { color: var(--blue); background: var(--blue-soft); }
+.source-badge.inferred { color: #8a4a20; background: var(--orange-soft); }
+.source-badge.user { color: var(--green); background: var(--green-soft); }
 
 .episode-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(360px,1fr)); gap: 14px; }
 .episode-card { padding: 18px; }
+.episode-card[draggable="true"], .shot-card[draggable="true"], .scene-sort-item[draggable="true"] { cursor: grab; }
+.dragging { opacity: .55; }
+.scene-sort-item { position: relative; display: grid; grid-template-columns: minmax(0,1fr) 24px; gap: 5px; align-items: stretch; }
+.scene-sort-item .scene-item { min-width: 0; }
+.scene-item strong { display: flex; align-items: center; gap: 5px; }
+.scene-sort-actions { display: grid; gap: 3px; }
+.scene-sort-actions button { border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: white; }
+.scene-sort-actions button:disabled { opacity: .35; }
 .episode-index { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .1em; }
 .episode-card p { color: var(--muted); font-size: 12px; line-height: 1.65; }
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

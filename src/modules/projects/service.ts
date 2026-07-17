@@ -34,6 +34,7 @@ export async function createProject(input: unknown) {
           create: {
             templateName: data.params.style,
             aspectRatio: data.params.aspectRatio,
+            fieldSources: { templateName: "user", aspectRatio: "user" },
           },
         },
         seasons: { create: { order: 1, title: "第一季" } },

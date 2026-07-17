@@ -9,6 +9,7 @@ export const storyBiblePatchSchema = z.object({
   coreConflict: z.string().max(5000).optional(),
   mainGoal: z.string().max(5000).optional(),
   immutableFacts: z.array(z.string().max(1000)).max(100).optional(),
+  fieldSources: z.record(z.enum(["source", "inferred", "user"])).optional(),
   contentStatus: z.nativeEnum(ContentStatus).optional(),
 });
 
@@ -19,6 +20,7 @@ export const stylePatchSchema = z.object({
   composition: z.string().max(5000).optional(),
   aspectRatio: z.enum(["9:16", "16:9", "1:1"]).optional(),
   negativePrompt: z.string().max(10_000).optional(),
+  fieldSources: z.record(z.enum(["source", "inferred", "user"])).optional(),
   contentStatus: z.nativeEnum(ContentStatus).optional(),
 });
 
@@ -34,6 +36,7 @@ export const characterSchema = z.object({
   iconicItems: z.array(z.string()).default([]),
   forbiddenChanges: z.array(z.string()).default([]),
   visualPrompt: z.string().max(10_000).default(""),
+  fieldSources: z.record(z.enum(["source", "inferred", "user"])).default({}),
   contentStatus: z.nativeEnum(ContentStatus).default(ContentStatus.draft),
 });
 

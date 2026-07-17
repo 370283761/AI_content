@@ -274,6 +274,15 @@ current_prompt_id  uuid fk -> PromptVersion
 created_at, updated_at
 ```
 
+**StoryBible / Character / StyleProfile 来源字段**
+```text
+field_sources jsonb  -- 字段路径 -> source | inferred | user
+```
+
+- `source`：来自用户原始输入或导入文本。
+- `inferred`：AI 推断且尚未被用户确认。
+- `user`：用户在结构化编辑器中创建或修改。
+
 **StoryWorkspace**
 ```text
 id                uuid pk
