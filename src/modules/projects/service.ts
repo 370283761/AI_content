@@ -6,7 +6,7 @@ import { ApiError } from "@/src/shared/http/api-error";
 import { prisma } from "@/src/shared/db/prisma";
 import { getDefaultTenant } from "@/src/shared/tenant/default-tenant";
 
-const stageWeights = { setup: 20, planning: 40, script: 60, shots: 80, production: 100 } as const;
+const stageWeights = { co_creation: 10, setup: 25, planning: 45, script: 65, shots: 85, production: 100 } as const;
 
 export async function createProject(input: unknown) {
   const data = createProjectSchema.parse(input);
@@ -38,10 +38,11 @@ export async function createProject(input: unknown) {
           },
         },
         seasons: { create: { order: 1, title: "第一季" } },
+        storyWorkspace: { create: {} },
       },
       include: { sources: true, storyBible: true, styleProfile: true, seasons: true },
     });
-    return { ...project, completion: stageWeights.setup };
+    return { ...project, completion: stageWeights.co_creation };
   });
 }
 

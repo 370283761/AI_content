@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Clapperboard, LayoutDashboard, ListVideo, Settings2, Video } from "lucide-react";
+import { BookOpen, Clapperboard, LayoutDashboard, ListVideo, Settings2, Sparkles, Video } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -17,6 +17,7 @@ export function ProjectShell({ projectId, projectName, children, actions }: Proj
   const items = projectId
     ? [
         { href: base, label: "项目概览", icon: LayoutDashboard },
+        { href: `${base}/co-creation`, label: "AI 故事共创", icon: Sparkles },
         { href: `${base}/setup`, label: "项目设定", icon: BookOpen },
         { href: `${base}/planning`, label: "剧集规划", icon: ListVideo },
       ]
@@ -43,7 +44,7 @@ export function ProjectShell({ projectId, projectName, children, actions }: Proj
             <div className="nav-item"><Settings2 size={17} /> 项目设置</div>
           </>
         )}
-        <div className="sidebar-bottom">M1 · 人工创作闭环<br />自动保存 · 字段锁定 · 数据持久化</div>
+        <div className="sidebar-bottom">M2 · AI 故事共创<br />原始意图 · 关键决策 · 故事骨架</div>
       </aside>
       <main className="app-main">
         <header className="app-topbar">

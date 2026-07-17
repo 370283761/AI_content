@@ -307,6 +307,7 @@ StoryNode:
 ```
 
 - `StoryFact.status`、`StoryNode.status` 是创作来源/确定性状态，不替代实体级 `contentStatus`。
+- `StoryWorkspace.source_marks` 保存原文区间标记：`must_keep | adjustable | tentative | open`，原文修改时客户端清空旧区间以避免错位。
 - `deferred` 决策采用推荐选项时，生成内容仍标记为 `ai_assumed`。
 - 用户确认共创结果后，业务服务通过事务把 StoryWorkspace 草稿映射到 StoryBible、Character、Relationship 和 Episode 草稿。
 

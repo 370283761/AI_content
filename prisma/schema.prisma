@@ -48,6 +48,26 @@ enum AITaskStatus {
   cancelled
 }
 
+enum StoryWorkspacePhase {
+  input
+  snapshot
+  decisions
+  story_map
+  ready
+}
+
+enum StoryCertaintyStatus {
+  user_confirmed
+  ai_assumed
+  open
+}
+
+enum StoryDecisionStatus {
+  pending
+  answered
+  deferred
+}
+
 model Workspace {
   id        String    @id @default(uuid()) @db.Uuid
   slug      String    @unique @db.VarChar(80)
@@ -85,7 +105,7 @@ model Project {
   status        ProjectStatus    @default(active)
   quotaUsed     BigInt           @default(0) @map("quota_used")
   quotaLimit    BigInt           @default(1073741824) @map("quota_limit")
-  lastStage     String           @default("setup") @map("last_stage") @db.VarChar(50)
+  lastStage     String           @default("co_creation") @map("last_stage") @db.VarChar(50)
   workspace     Workspace        @relation(fields: [workspaceId], references: [id])
   owner         User             @relation(fields: [ownerId], references: [id])
   sources       SourceDocument[]
@@ -98,6 +118,7 @@ model Project {
   seasons       Season[]
   versions      ContentVersion[]
   aiTasks       AITask[]
+  storyWorkspace StoryWorkspace?
   createdAt     DateTime         @default(now()) @map("created_at")
   updatedAt     DateTime         @updatedAt @map("updated_at")
   deletedAt     DateTime?        @map("deleted_at")
@@ -381,4 +402,77 @@ model AITask {
   @@index([projectId, createdAt])
   @@index([traceId])
   @@map("ai_tasks")
+}
+
+model StoryWorkspace {
+  id                String              @id @default(uuid()) @db.Uuid
+  projectId         String              @unique @map("project_id") @db.Uuid
+  sourceVersionId   String?             @map("source_version_id") @db.Uuid
+  sourceMarks       Json                @default("[]") @map("source_marks")
+  phase             StoryWorkspacePhase @default(input)
+  analysisSnapshot  Json?               @map("analysis_snapshot")
+  versionNo         Int                 @default(1) @map("version_no")
+  project           Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  facts             StoryFact[]
+  decisions         StoryDecision[]
+  nodes             StoryNode[]
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  @@map("story_workspaces")
+}
+
+model StoryFact {
+  id          String               @id @default(uuid()) @db.Uuid
+  workspaceId String               @map("workspace_id") @db.Uuid
+  category    String               @db.VarChar(80)
+  statement   String               @db.Text
+  status      StoryCertaintyStatus
+  sourceQuote String?              @map("source_quote") @db.Text
+  locked      Boolean              @default(false)
+  order       Int
+  workspace   StoryWorkspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, order])
+  @@index([workspaceId, status])
+  @@map("story_facts")
+}
+
+model StoryDecision {
+  id               String              @id @default(uuid()) @db.Uuid
+  workspaceId      String              @map("workspace_id") @db.Uuid
+  question         String              @db.Text
+  reason           String              @db.Text
+  options           Json
+  selectedOptionId String?             @map("selected_option_id") @db.VarChar(100)
+  status           StoryDecisionStatus @default(pending)
+  order            Int
+  workspace        StoryWorkspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, order])
+  @@index([workspaceId, status])
+  @@map("story_decisions")
+}
+
+model StoryNode {
+  id               String               @id @default(uuid()) @db.Uuid
+  workspaceId      String               @map("workspace_id") @db.Uuid
+  order            Int
+  kind             String               @default("story") @db.VarChar(40)
+  title            String               @db.VarChar(200)
+  summary          String               @db.Text
+  dramaticFunction String               @map("dramatic_function") @db.VarChar(160)
+  status           StoryCertaintyStatus
+  sourceRefs       Json                 @default("[]") @map("source_refs")
+  workspace        StoryWorkspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, kind, order])
+  @@index([workspaceId, status])
+  @@map("story_nodes")
 }

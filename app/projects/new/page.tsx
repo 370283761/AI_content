@@ -47,12 +47,12 @@ export default function NewProjectPage() {
       setSubmitting(false);
       return;
     }
-    router.push(`/projects/${result.id}/setup`);
+    router.push(`/projects/${result.id}/co-creation`);
   }
 
   return (
     <ProjectShell>
-      <div className="page-head"><div><h1 className="page-title">创建视频剧集</h1><p className="page-copy">M1 会完整保存原始输入和参数，不执行真实 AI 生成。</p></div></div>
+      <div className="page-head"><div><h1 className="page-title">创建视频剧集</h1><p className="page-copy">先说出已有剧情和框架，创建后由 AI 共创画布帮助补齐关键结构。</p></div></div>
       <form action={submit} className="form-grid">
         <section className="card form-section">
           <div className="source-tabs">
@@ -82,12 +82,12 @@ export default function NewProjectPage() {
             <div className="field full"><label>视觉风格</label><select className="select" defaultValue="二次元赛璐璐" name="style"><option>二次元赛璐璐</option><option>国风动漫</option><option>写实电影感</option></select></div>
           </div>
           {error && <div className="warning">{error}</div>}
-          <div style={{ marginTop: 20 }}><button className="button" disabled={submitting} type="submit">{submitting ? "正在创建…" : "创建并进入项目设定"}</button></div>
+          <div style={{ marginTop: 20 }}><button className="button" disabled={submitting} type="submit">{submitting ? "正在创建…" : "创建并进入 AI 共创"}</button></div>
         </section>
         <aside className="card form-section">
           <h3 style={{ marginTop: 0 }}>创建后会得到</h3>
           <ul className="check-list">
-            <li>✓ 独立保存的原始故事输入</li><li>✓ 故事、角色与视觉圣经</li><li>✓ 第一季内容容器</li><li>✓ 60 秒单集与 8–15 镜头工作流</li><li>✓ 刷新后可继续的持久化项目</li>
+            <li>✓ 独立保存的原始故事输入</li><li>✓ AI 理解快照与关键缺口</li><li>✓ 每轮最多 3 个剧情决策</li><li>✓ 带来源状态的故事骨架</li><li>✓ 确认后再进入详细设定</li>
           </ul>
         </aside>
       </form>

@@ -228,7 +228,7 @@ M1 实施顺序与发布门禁见 [开发计划](./docs/DEVELOPMENT_PLAN.md)，�
 
 **M2 AI 基础与故事共创画布**
 - [x] AI 模型网关、结构化校验与 AITask 追踪
-- [ ] 剧情决策画布
+- [x] 剧情决策画布数据与正式三栏页面骨架
 - [ ] AnalystAgent 理解快照
 - [ ] DecisionAgent 关键剧情决策
 - [ ] StoryArchitectAgent 故事骨架与分集简报

@@ -4,10 +4,12 @@ test("人工创作闭环：项目到生产工作台", async ({ page }) => {
   await page.goto("/projects/new");
   await page.getByLabel("项目名称").fill(`M1 E2E ${Date.now()}`);
   await page.getByLabel("故事创意").fill("一名失去记忆的少女在婚礼前夜发现自己的身份被替换。");
-  await page.getByRole("button", { name: "创建并进入项目设定" }).click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/setup/);
+  await page.getByRole("button", { name: "创建并进入 AI 共创" }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/co-creation/);
+  await page.getByRole("link", { name: "项目设定" }).click();
 
   await page.getByLabel("一句话故事").fill("少女在婚礼前夜夺回身份与人生。 ");
+  await expect(page.getByRole("button", { name: "保存中…" })).toBeVisible();
   await expect(page.getByRole("button", { name: "已保存" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("一句话故事")).toHaveValue("少女在婚礼前夜夺回身份与人生。 ");

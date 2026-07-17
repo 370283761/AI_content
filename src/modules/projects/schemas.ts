@@ -22,7 +22,7 @@ export const updateProjectSchema = z
   .object({
     name: z.string().trim().min(1).max(200).optional(),
     status: z.nativeEnum(ProjectStatus).optional(),
-    lastStage: z.enum(["setup", "planning", "script", "shots", "production"]).optional(),
+    lastStage: z.enum(["co_creation", "setup", "planning", "script", "shots", "production"]).optional(),
     params: projectParamsSchema.partial().optional(),
     sourceContent: z.string().max(500_000).optional(),
   })
