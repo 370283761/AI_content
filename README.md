@@ -2,7 +2,7 @@
 
 > 帮助创作者把故事创意或平台生成的小说章节转化为可在即梦（Seedance 2.0）逐镜头生产的视频剧集方案，并管理剧本、分镜、提示词、一致性和制作进度的 AI 创作工作台。
 
-**当前状态**：M1 工程骨架与人工创作闭环已完成
+**当前状态**：M2 开发中；M2.1 AI 网关基础已完成
 
 **版本**：V0.2 应用与共创体验基线
 
@@ -152,7 +152,7 @@ pnpm install
 
 # 2. 配置环境变量
 cp .env.example .env
-# M1 不需要 AI API Key
+# 默认使用 MockProvider，本地开发不需要 AI API Key
 
 # 3. 启动依赖服务（Postgres、Redis、MinIO）
 docker compose up -d
@@ -222,12 +222,12 @@ pnpm dev
 - [x] 故事、角色、视觉字段来源标记
 - [x] 隔离 PostgreSQL 迁移、服务层集成测试与人工闭环 E2E
 
-M1 尚不调用 AI，不生成真实即梦提示词。M2 将优先实现已确认的“剧情决策画布”：原始想法 → AI 理解快照 → 关键剧情决策 → 故事骨架，再继续自动分镜与提示词链路。
+M2.1 已完成可配置 AI 网关、结构化输出校验与修复重试、AITask 追踪和 MockProvider。当前继续实现已确认的“剧情决策画布”：原始想法 → AI 理解快照 → 关键剧情决策 → 故事骨架。
 
 M1 实施顺序与发布门禁见 [开发计划](./docs/DEVELOPMENT_PLAN.md)，已确认架构决策见 [ADR 索引](./docs/adr/README.md)。
 
-**M2 AI 主链路**
-- [ ] AI 模型网关
+**M2 AI 基础与故事共创画布**
+- [x] AI 模型网关、结构化校验与 AITask 追踪
 - [ ] 剧情决策画布
 - [ ] AnalystAgent 理解快照
 - [ ] DecisionAgent 关键剧情决策

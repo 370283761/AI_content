@@ -1,0 +1,32 @@
+{
+  "providers": {
+    "mock": {
+      "type": "mock",
+      "base_url": "http://mock.local",
+      "models": { "default": "mock-structured-v1" }
+    },
+    "claude": {
+      "type": "anthropic",
+      "base_url": "https://api.anthropic.com",
+      "api_key_env": "CLAUDE_API_KEY",
+      "models": { "default": "claude-sonnet-4-5" }
+    },
+    "gpt56": {
+      "type": "openai",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "GPT56_API_KEY",
+      "models": { "default": "gpt-5.6-mini" }
+    }
+  },
+  "task_routing": {
+    "novel_generation": "mock",
+    "story_analysis": "mock",
+    "story_decisions": "mock",
+    "story_architecture": "mock",
+    "planning": "mock",
+    "script_generation": "mock",
+    "shot_split": "mock",
+    "prompt_generation": "mock",
+    "prompt_optimize": "mock"
+  }
+}

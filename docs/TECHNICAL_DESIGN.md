@@ -358,17 +358,21 @@ status       varchar(20)  -- fresh | stale | synced | stale_locked
 ```text
 id           uuid pk
 project_id   uuid fk
-kind         varchar(50)  -- analyze | plan | script | shot | prompt | novel
+trace_id     varchar(80)
+kind         varchar(50)  -- story_analysis | story_decisions | planning ...
 status       varchar(20)  -- pending | running | success | failed | cancelled
 provider     varchar(20)  -- claude | gpt56
 model        varchar(50)
 input_ref    jsonb        -- 输入引用快照
 output_ref   jsonb        -- 输出引用
+raw_output   text         -- 最后一次模型原始输出，供失败排查
 prompt_tokens int
 output_tokens int
 cost_cents   int
 error        text
 retry_count  int
+duration_ms  int
+created_at
 started_at, finished_at
 ```
 
@@ -497,6 +501,7 @@ todo ─提交─> submitted ─回填结果─> generated ─采用─> adopted
 ```ts
 interface AIGateway {
   invoke<T>(request: {
+    projectId: string;             // 用于归属校验与 AITask 关联
     task: TaskKind;              // 用于路由
     schema: ZodSchema<T>;         // 输出校验
     system: string;               // 系统提示词
@@ -507,12 +512,14 @@ interface AIGateway {
       temperature?: number;
     };
     provider?: 'claude' | 'gpt56'; // 手动覆盖路由
+    traceId?: string;
   }): Promise<{
     data: T;
     usage: { promptTokens: number; outputTokens: number; costCents: number };
     provider: string;
     model: string;
     taskId: string;
+    traceId: string;
   }>;
 }
 ```

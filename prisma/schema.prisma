@@ -40,6 +40,14 @@ enum ProductionStatus {
   discarded
 }
 
+enum AITaskStatus {
+  pending
+  running
+  success
+  failed
+  cancelled
+}
+
 model Workspace {
   id        String    @id @default(uuid()) @db.Uuid
   slug      String    @unique @db.VarChar(80)
@@ -89,6 +97,7 @@ model Project {
   styleProfile  StyleProfile?
   seasons       Season[]
   versions      ContentVersion[]
+  aiTasks       AITask[]
   createdAt     DateTime         @default(now()) @map("created_at")
   updatedAt     DateTime         @updatedAt @map("updated_at")
   deletedAt     DateTime?        @map("deleted_at")
@@ -345,4 +354,31 @@ model ContentVersion {
   @@unique([entityType, entityId, versionNo])
   @@index([projectId])
   @@map("content_versions")
+}
+
+model AITask {
+  id           String       @id @default(uuid()) @db.Uuid
+  projectId    String       @map("project_id") @db.Uuid
+  traceId      String       @map("trace_id") @db.VarChar(80)
+  kind         String       @db.VarChar(50)
+  status       AITaskStatus @default(pending)
+  provider     String       @db.VarChar(40)
+  model        String       @db.VarChar(100)
+  inputRef     Json         @map("input_ref")
+  outputRef    Json?        @map("output_ref")
+  rawOutput    String?      @map("raw_output") @db.Text
+  promptTokens Int          @default(0) @map("prompt_tokens")
+  outputTokens Int          @default(0) @map("output_tokens")
+  costCents    Int          @default(0) @map("cost_cents")
+  error        String?      @db.Text
+  retryCount   Int          @default(0) @map("retry_count")
+  durationMs   Int?         @map("duration_ms")
+  startedAt    DateTime?    @map("started_at")
+  finishedAt   DateTime?    @map("finished_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([traceId])
+  @@map("ai_tasks")
 }

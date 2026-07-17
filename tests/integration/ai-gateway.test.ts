@@ -1,0 +1,102 @@
+import { SourceKind } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import { AIGatewayError, invokeAI } from "@/src/ai/gateway";
+import { clearAIProviderOverrides, registerAIProvider } from "@/src/ai/provider-registry";
+import { MockProvider } from "@/src/ai/providers/mock-provider";
+import { createProject } from "@/src/modules/projects/service";
+import { prisma } from "@/src/shared/db/prisma";
+import { GET as getTaskRoute } from "@/app/api/tasks/[id]/route";
+
+const outputSchema = z.object({ summary: z.string().min(1), score: z.number().int().min(1) });
+let projectId = "";
+
+describe("AI gateway", () => {
+  beforeAll(async () => {
+    const project = await createProject({
+      name: `M2 gateway ${Date.now()}`,
+      sourceKind: SourceKind.idea,
+      sourceContent: "测试故事",
+      params: { targetEpisodeLength: 60, aspectRatio: "9:16", style: "二次元赛璐璐" },
+    });
+    projectId = project.id;
+  });
+
+  beforeEach(() => clearAIProviderOverrides());
+
+  afterAll(async () => {
+    clearAIProviderOverrides();
+    if (projectId) await prisma.project.delete({ where: { id: projectId } });
+    await prisma.$disconnect();
+  });
+
+  it("persists a successful structured task", async () => {
+    registerAIProvider(new MockProvider(() => JSON.stringify({ summary: "理解完成", score: 1 })));
+    const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: { story: "内容" } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId } });
+
+    expect(result.data).toEqual({ summary: "理解完成", score: 1 });
+    expect(task.status).toBe("success");
+    expect(task.retryCount).toBe(0);
+    expect(task.traceId).toBe(result.traceId);
+  });
+
+  it("returns task status from the polling API", async () => {
+    registerAIProvider(new MockProvider(() => JSON.stringify({ summary: "可查询", score: 1 })));
+    const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {} });
+    const response = await getTaskRoute(new Request(`http://localhost/api/tasks/${result.taskId}`), {
+      params: Promise.resolve({ id: result.taskId }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.id).toBe(result.taskId);
+    expect(body.status).toBe("success");
+    expect(body.traceId).toBe(result.traceId);
+  });
+
+  it("repairs invalid JSON and records retry count", async () => {
+    let calls = 0;
+    registerAIProvider(new MockProvider((request) => {
+      calls += 1;
+      expect(request.repair?.attempt).toBe(calls === 1 ? undefined : calls - 1);
+      return calls < 3 ? "not-json" : JSON.stringify({ summary: "已修复", score: 2 });
+    }));
+
+    const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {} });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId } });
+    expect(result.data.summary).toBe("已修复");
+    expect(task.retryCount).toBe(2);
+    expect(calls).toBe(3);
+  });
+
+  it("persists failures after two repair attempts", async () => {
+    registerAIProvider(new MockProvider(() => JSON.stringify({ summary: "缺少 score" })));
+    let failure: AIGatewayError | undefined;
+    try {
+      await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {} });
+    } catch (error) {
+      failure = error as AIGatewayError;
+    }
+    expect(failure).toBeInstanceOf(AIGatewayError);
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId } });
+    expect(task.status).toBe("failed");
+    expect(task.retryCount).toBe(2);
+    expect(task.error).toContain("validation failed");
+  });
+
+  it("times out, retries, and records a failed task", async () => {
+    registerAIProvider(new MockProvider(() => new Promise<string>(() => undefined)));
+    let failure: AIGatewayError | undefined;
+    try {
+      await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {}, hints: { timeoutMs: 5 } });
+    } catch (error) {
+      failure = error as AIGatewayError;
+    }
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId } });
+    expect(task.status).toBe("failed");
+    expect(task.retryCount).toBe(2);
+    expect(task.error).toContain("timeout");
+  });
+});

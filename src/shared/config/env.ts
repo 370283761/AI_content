@@ -13,6 +13,9 @@ const envSchema = z.object({
   DEFAULT_USER_EMAIL: z.string().email().default("local@ai-content.test"),
   PROJECT_QUOTA_BYTES: z.coerce.bigint().default(1_073_741_824n),
   LOG_LEVEL: z.string().default("info"),
+  AI_PROVIDER_CONFIG_PATH: z.string().default("./config/ai-providers.json"),
+  CLAUDE_API_KEY: z.string().optional(),
+  GPT56_API_KEY: z.string().optional(),
 });
 
 export const env = envSchema.parse(process.env);

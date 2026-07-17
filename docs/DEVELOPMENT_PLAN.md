@@ -21,7 +21,7 @@
 
 ## 1. 当前状态判断
 
-项目当前处于 **M1 已完成、M2 待启动** 的阶段。工程骨架与人工创作闭环已经通过真实 PostgreSQL 集成测试和 Playwright E2E，下一阶段按 ADR-0007 实现 AI 基础与故事共创画布。
+项目当前处于 **M2 开发中** 的阶段。M1 工程骨架与人工创作闭环已经通过真实 PostgreSQL 集成测试和 Playwright E2E；M2.1 AI 网关基础已完成，当前按 ADR-0007 继续实现共创数据与剧情决策画布。
 
 已经具备：
 
@@ -35,7 +35,7 @@
 
 尚未具备：
 
-- AI 网关、结构化修复重试、AITask 队列 Worker。
+- BullMQ AI 队列 Worker（M2.1 首阶段已使用数据库任务状态 + 进程内执行器验证接口）。
 - StoryWorkspace、StoryFact、StoryDecision、StoryNode 正式模型与共创页面。
 - AnalystAgent、DecisionAgent、StoryArchitectAgent 的运行时代码。
 - 自动规划、剧本、分镜、Seedance 提示词和生产反馈链路。
