@@ -385,6 +385,10 @@ model AITask {
   status       AITaskStatus @default(pending)
   provider     String       @db.VarChar(40)
   model        String       @db.VarChar(100)
+  agentVersion String       @default("unversioned") @map("agent_version") @db.VarChar(80)
+  promptVersion String      @default("unversioned") @map("prompt_version") @db.VarChar(80)
+  schemaVersion String      @default("unversioned") @map("schema_version") @db.VarChar(80)
+  renderedPrompt String     @default("") @map("rendered_prompt") @db.Text
   inputRef     Json         @map("input_ref")
   outputRef    Json?        @map("output_ref")
   rawOutput    String?      @map("raw_output") @db.Text
@@ -398,10 +402,32 @@ model AITask {
   finishedAt   DateTime?    @map("finished_at")
   createdAt    DateTime     @default(now()) @map("created_at")
   project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attempts     AITaskAttempt[]
 
   @@index([projectId, createdAt])
   @@index([traceId])
   @@map("ai_tasks")
+}
+
+model AITaskAttempt {
+  id               String   @id @default(uuid()) @db.Uuid
+  taskId           String   @map("task_id") @db.Uuid
+  attemptNo        Int      @map("attempt_no")
+  kind             String   @db.VarChar(20)
+  status           String   @db.VarChar(20)
+  rawOutput        String?  @map("raw_output") @db.Text
+  validationIssues Json?    @map("validation_issues")
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  costCents        Int      @default(0) @map("cost_cents")
+  durationMs       Int      @map("duration_ms")
+  error            String?  @db.Text
+  task             AITask   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@unique([taskId, attemptNo])
+  @@index([taskId, createdAt])
+  @@map("ai_task_attempts")
 }
 
 model StoryWorkspace {
@@ -429,6 +455,9 @@ model StoryFact {
   statement   String               @db.Text
   status      StoryCertaintyStatus
   sourceQuote String?              @map("source_quote") @db.Text
+  rationale   String?              @db.Text
+  impact      String?              @db.Text
+  externalId  String?              @map("external_id") @db.VarChar(100)
   locked      Boolean              @default(false)
   order       Int
   workspace   StoryWorkspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

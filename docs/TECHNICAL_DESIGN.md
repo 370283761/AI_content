@@ -377,6 +377,20 @@ created_at
 started_at, finished_at
 ```
 
+**AITaskAttempt**
+```text
+id, task_id, attempt_no
+kind            -- initial | repair
+status          -- success | invalid | failed
+raw_output      -- 该次供应商原始输出
+validation_issues jsonb
+prompt_tokens, output_tokens, cost_cents, duration_ms
+error, created_at
+```
+
+- `AITask` 同时记录 `agent_version`、`prompt_version`、`schema_version` 和渲染后的系统 Prompt。
+- 创作者页面只展示必要的版本与失败恢复信息；完整上下文、Prompt 和修复过程进入内部 AI 工程实验台。
+
 ### 5.3 索引与约束
 
 - `Project(workspace_id, status)` 联合索引

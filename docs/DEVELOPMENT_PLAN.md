@@ -367,12 +367,15 @@ AnalystAgent
 
 ### M2.3 AnalystAgent 理解快照（2～3 天）
 
+状态：**工程实现完成，等待隔离 PostgreSQL 与 E2E 最终门禁**。
+
 任务：
 
 - Analyst Schema、提示模板和服务调整为“理解快照”，不直接生成已确认业务实体。
 - 理解快照异步 API、任务进度和失败重试 UI。
 - 原文明确事实、AI 暂定推测、尚未决定的缺口分离展示。
 - 事实支持逐项校正、确认和锁定。
+- 记录 Agent/Prompt/Schema 版本和每次原始调用、修复尝试、耗时与校验问题，为后续 AI 工程实验台提供数据。
 
 验收：
 
@@ -396,6 +399,21 @@ AnalystAgent
 - 每个节点可追溯到用户事实、AI 暂定或决策选项。
 - 确认共创结果后才生成详细设定草稿。
 - MockProvider 下“输入 → 快照 → 决策 → 骨架 → 草稿映射”E2E 稳定通过，真实供应商完成一次冒烟测试。
+
+### M2.5 AI 工程实验台（2～3 天）
+
+任务：
+
+- WorkflowRun 与父子任务关系，串联 AnalystAgent、DecisionAgent 和 StoryArchitectAgent。
+- `/dev/ai-lab` 内部入口，查看最小上下文、渲染 Prompt、结构化输出与修复尝试。
+- 相同输入按 Prompt/模型版本重放，并展示结构化输出差异。
+- Eval Harness：固定样本、Schema 成功率、字段遗漏与人工评分记录。
+
+验收：
+
+- 不在创作者主导航暴露模型和 Token 等技术细节。
+- 能从一个共创项目定位到完整 Agent Trace，并重放单个任务。
+- 每次修复 AI 输出问题时可以将失败输入加入固定评估集。
 
 ---
 

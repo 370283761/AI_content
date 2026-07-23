@@ -32,10 +32,32 @@ async function ensureStoryWorkspace(projectId: string) {
 
 export async function getCoCreationWorkspace(projectId: string) {
   const { project, source, workspace } = await ensureStoryWorkspace(projectId);
+  const latestAnalysisTask = await prisma.aITask.findFirst({
+    where: { projectId, kind: "story_analysis" },
+    orderBy: { createdAt: "desc" },
+    include: { attempts: { orderBy: { attemptNo: "asc" } } },
+  });
   return {
     project: { id: project.id, name: project.name, genre: project.genre, params: project.params },
-    source: { id: source.id, content: source.content, contentStatus: source.contentStatus },
+    source: { id: source.id, kind: source.kind, content: source.content, contentStatus: source.contentStatus, updatedAt: source.updatedAt },
     workspace,
+    latestAnalysisTask: latestAnalysisTask ? {
+      id: latestAnalysisTask.id,
+      status: latestAnalysisTask.status,
+      provider: latestAnalysisTask.provider,
+      model: latestAnalysisTask.model,
+      promptVersion: latestAnalysisTask.promptVersion,
+      schemaVersion: latestAnalysisTask.schemaVersion,
+      durationMs: latestAnalysisTask.durationMs,
+      retryCount: latestAnalysisTask.retryCount,
+      createdAt: latestAnalysisTask.createdAt,
+      attempts: latestAnalysisTask.attempts.map((attempt) => ({
+        attemptNo: attempt.attemptNo,
+        kind: attempt.kind,
+        status: attempt.status,
+        durationMs: attempt.durationMs,
+      })),
+    } : null,
   };
 }
 

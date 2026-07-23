@@ -6,7 +6,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { loadAIProviderConfig } from "@/src/ai/config";
 import { resolveAIProvider } from "@/src/ai/provider-registry";
-import type { ProviderUsage, TaskKind } from "@/src/ai/types";
+import type { ProviderResponse, ProviderUsage, TaskKind } from "@/src/ai/types";
 import { getProject } from "@/src/modules/projects/service";
 import { prisma } from "@/src/shared/db/prisma";
 import { logEvent } from "@/src/shared/logger";
@@ -21,6 +21,7 @@ export type GatewayRequest<T> = {
   hints?: { maxTokens?: number; temperature?: number; timeoutMs?: number };
   provider?: string;
   traceId?: string;
+  versions?: { agent: string; prompt: string; schema: string };
 };
 
 export type GatewayResult<T> = {
@@ -112,6 +113,10 @@ export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayRe
       kind: request.task,
       provider: providerName,
       model,
+      agentVersion: request.versions?.agent ?? "unversioned",
+      promptVersion: request.versions?.prompt ?? "unversioned",
+      schemaVersion: request.versions?.schema ?? "unversioned",
+      renderedPrompt: request.system,
       inputRef: { input: request.input, contextRefs: request.contextRefs ?? [], inputHash } as Prisma.InputJsonValue,
     },
   });
@@ -129,8 +134,10 @@ export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayRe
     for (let attempt = 0; attempt <= 2; attempt += 1) {
       retryCount = attempt;
       const timeoutMs = request.hints?.timeoutMs ?? 120_000;
+      const attemptStartedAt = Date.now();
+      let response: ProviderResponse;
       try {
-        const response = await invokeWithTimeout((signal) => provider.invoke({
+        response = await invokeWithTimeout((signal) => provider.invoke({
             task: request.task,
             model,
             system: request.system,
@@ -140,53 +147,92 @@ export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayRe
             temperature: request.hints?.temperature,
             repair,
           }, signal), timeoutMs);
-        rawOutput = response.content;
-        addUsage(totalUsage, response.usage);
-        const parsed = parseAndValidate(request.schema, rawOutput);
-        if (parsed.success) {
-          const finishedAt = new Date();
-          const durationMs = finishedAt.getTime() - startedAt.getTime();
-          const outputHash = hash(parsed.data);
-          await prisma.aITask.update({
-            where: { id: task.id },
-            data: {
-              status: AITaskStatus.success,
-              model: response.model ?? model,
-              outputRef: { data: parsed.data, outputHash } as Prisma.InputJsonValue,
-              rawOutput,
-              promptTokens: totalUsage.promptTokens,
-              outputTokens: totalUsage.outputTokens,
-              costCents: totalUsage.costCents,
-              retryCount,
-              durationMs,
-              finishedAt,
-            },
-          });
-          logEvent("info", "ai_task_completed", {
-            traceId,
-            taskId: task.id,
-            agent: request.task,
-            provider: providerName,
-            model: response.model ?? model,
-            inputHash,
-            outputHash,
-            durationMs,
-            cost: totalUsage.costCents,
-            schemaOk: true,
-            retryCount,
-          });
-          return { data: parsed.data, usage: totalUsage, provider: providerName, model: response.model ?? model, taskId: task.id, traceId };
-        }
-        repair = {
-          attempt: attempt + 1,
-          rawOutput,
-          issues: parsed.issues,
-        };
-        lastError = new Error(`AI output validation failed: ${parsed.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
       } catch (error) {
         lastError = error;
+        await prisma.aITaskAttempt.create({
+          data: {
+            taskId: task.id,
+            attemptNo: attempt + 1,
+            kind: attempt === 0 ? "initial" : "repair",
+            status: "failed",
+            durationMs: Date.now() - attemptStartedAt,
+            error: error instanceof Error ? error.message : "Unknown provider error",
+          },
+        });
         if (attempt === 2) throw error;
+        continue;
       }
+
+      rawOutput = response.content;
+      addUsage(totalUsage, response.usage);
+      const parsed = parseAndValidate(request.schema, rawOutput);
+      if (parsed.success) {
+        await prisma.aITaskAttempt.create({
+          data: {
+            taskId: task.id,
+            attemptNo: attempt + 1,
+            kind: attempt === 0 ? "initial" : "repair",
+            status: "success",
+            rawOutput,
+            promptTokens: response.usage.promptTokens,
+            outputTokens: response.usage.outputTokens,
+            costCents: response.usage.costCents,
+            durationMs: Date.now() - attemptStartedAt,
+          },
+        });
+        const finishedAt = new Date();
+        const durationMs = finishedAt.getTime() - startedAt.getTime();
+        const outputHash = hash(parsed.data);
+        await prisma.aITask.update({
+          where: { id: task.id },
+          data: {
+            status: AITaskStatus.success,
+            model: response.model ?? model,
+            outputRef: { data: parsed.data, outputHash } as Prisma.InputJsonValue,
+            rawOutput,
+            promptTokens: totalUsage.promptTokens,
+            outputTokens: totalUsage.outputTokens,
+            costCents: totalUsage.costCents,
+            retryCount,
+            durationMs,
+            finishedAt,
+          },
+        });
+        logEvent("info", "ai_task_completed", {
+          traceId,
+          taskId: task.id,
+          agent: request.task,
+          provider: providerName,
+          model: response.model ?? model,
+          inputHash,
+          outputHash,
+          durationMs,
+          cost: totalUsage.costCents,
+          schemaOk: true,
+          retryCount,
+        });
+        return { data: parsed.data, usage: totalUsage, provider: providerName, model: response.model ?? model, taskId: task.id, traceId };
+      }
+      repair = {
+        attempt: attempt + 1,
+        rawOutput,
+        issues: parsed.issues,
+      };
+      await prisma.aITaskAttempt.create({
+        data: {
+          taskId: task.id,
+          attemptNo: attempt + 1,
+          kind: attempt === 0 ? "initial" : "repair",
+          status: "invalid",
+          rawOutput,
+          validationIssues: parsed.issues as Prisma.InputJsonValue,
+          promptTokens: response.usage.promptTokens,
+          outputTokens: response.usage.outputTokens,
+          costCents: response.usage.costCents,
+          durationMs: Date.now() - attemptStartedAt,
+        },
+      });
+      lastError = new Error(`AI output validation failed: ${parsed.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
     }
     throw lastError ?? new Error("AI output failed schema validation after 2 repair attempts");
   } catch (error) {

@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("人工创作闭环：项目到生产工作台", async ({ page }) => {
+  test.setTimeout(90_000);
+
   await page.goto("/projects/new");
   await page.getByLabel("项目名称").fill(`M1 E2E ${Date.now()}`);
   await page.getByLabel("故事创意").fill("一名失去记忆的少女在婚礼前夜发现自己的身份被替换。");

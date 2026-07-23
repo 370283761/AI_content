@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 type Certainty = "user_confirmed" | "ai_assumed" | "open";
 type SourceMarkKind = "must_keep" | "adjustable" | "tentative" | "open";
 type SourceMark = { kind: SourceMarkKind; start: number; end: number };
-type Fact = { id: string; statement: string; status: Certainty; locked: boolean };
+type Fact = { id: string; statement: string; status: Certainty; locked: boolean; sourceQuote?: string | null; rationale?: string | null; impact?: string | null };
 type DecisionOption = { id: string; title: string; impact: string; recommended?: boolean };
 type Decision = { id: string; question: string; reason: string; options: unknown; selectedOptionId: string | null; status: "pending" | "answered" | "deferred" };
 type Node = { id: string; kind: string; title: string; summary: string; dramaticFunction: string; status: Certainty };
@@ -23,6 +23,7 @@ type Props = {
       decisions: Decision[];
       nodes: Node[];
     };
+    latestAnalysisTask?: { id: string; status: string; promptVersion: string; durationMs?: number | null; retryCount: number } | null;
   };
 };
 
@@ -72,6 +73,10 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
   const [decisions, setDecisions] = useState(initial.workspace.decisions);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [notice, setNotice] = useState("");
+  const [analysisState, setAnalysisState] = useState<"idle" | "preparing" | "generating" | "error">("idle");
+  const [expandedFactId, setExpandedFactId] = useState("");
+  const [latestTask, setLatestTask] = useState(initial.latestAnalysisTask ?? null);
+  const [phase, setPhase] = useState(initial.workspace.phase);
   const [mobilePanel, setMobilePanel] = useState<"source" | "story" | "decisions">("source");
   const nodes = initial.workspace.nodes;
   const sourceInput = useRef<HTMLTextAreaElement>(null);
@@ -82,19 +87,44 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
     open: facts.filter((fact) => fact.status === "open"),
   }), [facts]);
 
+  async function persistSource() {
+    return request(`/api/projects/${projectId}/co-creation/source`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sourceContent, sourceMarks }),
+    });
+  }
+
   async function saveSource() {
     setSaving("saving");
     setNotice("");
     try {
-      await request(`/api/projects/${projectId}/co-creation/source`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sourceContent, sourceMarks }),
-      });
+      await persistSource();
       setSaving("saved");
     } catch (error) {
       setSaving("error");
       setNotice(error instanceof Error ? error.message : "保存失败");
+    }
+  }
+
+  async function analyze() {
+    setNotice("");
+    setAnalysisState("preparing");
+    try {
+      await persistSource();
+      setSaving("saved");
+      setAnalysisState("generating");
+      const result = await request(`/api/projects/${projectId}/co-creation/analyze`, { method: "POST" });
+      setFacts(result.workspace.facts);
+      setDecisions(result.workspace.decisions);
+      setPhase(result.workspace.phase);
+      setLatestTask({ ...result.task, status: "success", promptVersion: "analyst@v2", retryCount: 0 });
+      setMobilePanel("story");
+      setAnalysisState("idle");
+      setNotice("理解快照已生成。请逐项检查用户事实、AI 推测和关键缺口。");
+    } catch (error) {
+      setAnalysisState("error");
+      setNotice(error instanceof Error ? `${error.message}。原始想法已保留，可直接重试。` : "AI 理解失败，原始想法已保留。");
     }
   }
 
@@ -123,6 +153,26 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
     }
   }
 
+  async function patchFact(fact: Fact, patch: Partial<Pick<Fact, "statement" | "status" | "locked">>) {
+    try {
+      const updated = await request(`/api/projects/${projectId}/co-creation/facts/${fact.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      setFacts((current) => current.map((item) => item.id === fact.id ? updated : item));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "事实更新失败");
+    }
+  }
+
+  async function correctFact(fact: Fact) {
+    const statement = window.prompt("修正这条理解", fact.statement);
+    if (!statement || statement === fact.statement) return;
+    await patchFact(fact, { statement, status: "user_confirmed" });
+    setNotice("已按你的修正更新为用户确定内容。");
+  }
+
   async function answerDecision(decision: Decision, selectedOptionId: string, status: "answered" | "deferred") {
     try {
       const updated = await request(`/api/projects/${projectId}/co-creation/decisions/${decision.id}`, {
@@ -143,7 +193,7 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
         <div className="state-legend"><span className="certainty user_confirmed">用户确定</span><span className="certainty ai_assumed">AI 暂定</span><span className="certainty open">尚未决定</span></div>
       </div>
       <div className="co-creation-journey">
-        {["已有想法", "理解快照", "关键决策", "故事骨架", "详细设定"].map((label, index) => <span className={index === 0 ? "active" : ""} key={label}><b>{index + 1}</b>{label}</span>)}
+        {["input", "snapshot", "decisions", "story_map", "ready"].map((key, index) => { const labels = ["已有想法", "理解快照", "关键决策", "故事骨架", "详细设定"]; const phaseOrder = ["input", "snapshot", "decisions", "story_map", "ready"]; const activeIndex = phaseOrder.indexOf(phase); return <span className={index === activeIndex ? "active" : index < activeIndex ? "done" : ""} key={key}><b>{index < activeIndex ? "✓" : index + 1}</b>{labels[index]}</span>; })}
       </div>
       {notice && <div className="warning co-creation-notice">{notice}</div>}
       <div className="co-mobile-tabs" aria-label="共创画布面板">
@@ -162,17 +212,18 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
           <button className="button ghost wide" onClick={markSelection} type="button">标记选中文字为“{markLabels[activeMark]}”</button>
           <p className="help">已添加 {sourceMarks.length} 个区间标记。修改原文会清空旧区间，避免标记错位；原文始终独立保存，不会被 AI 覆盖。</p>
           <button className="button secondary wide" disabled={saving === "saving"} onClick={saveSource} type="button">{saving === "saving" ? "保存中…" : saving === "saved" ? "已保存原始想法" : "保存原始想法"}</button>
-          <button className="button wide" onClick={() => setNotice("AI 理解快照将在 M2.3 接入；当前画布与数据持久化已可试用。") } type="button"><Sparkles size={15} />让 AI 理解这段想法</button>
+          <button className="button wide" disabled={analysisState === "preparing" || analysisState === "generating"} onClick={analyze} type="button"><Sparkles size={15} />{analysisState === "preparing" ? "正在准备上下文…" : analysisState === "generating" ? "AI 正在理解…" : analysisState === "error" ? "重试 AI 理解" : facts.length ? "让 AI 重新理解" : "让 AI 理解这段想法"}</button>
         </aside>
 
         <main className={`card co-story-panel co-panel-${mobilePanel === "story" ? "active" : "inactive"}`}>
-          <div className="ai-heading"><span className="ai-orb"><Sparkles size={17} /></span><div><div className="section-kicker">AI 理解与故事结构</div><h2>{nodes.length ? "当前故事骨架" : "等待生成理解快照"}</h2></div></div>
+          <div className="ai-heading"><span className="ai-orb"><Sparkles size={17} /></span><div><div className="section-kicker">AI 理解与故事结构</div><h2>{nodes.length ? "当前故事骨架" : facts.length ? "我理解的故事是这样" : "等待生成理解快照"}</h2></div>{latestTask && <span className="analysis-version">可校正 · {latestTask.promptVersion.replace("analyst@", "")}</span>}</div>
+          {(analysisState === "preparing" || analysisState === "generating") && <div className={`analysis-run ${analysisState}`}><span><Sparkles size={15} /></span><div><strong>{analysisState === "preparing" ? "正在整理最小上下文" : "AnalystAgent 正在生成理解快照"}</strong><small>{analysisState === "preparing" ? "只发送原始想法、项目参数和来源版本" : "结构化输出校验中，失败不会生成半成品事实"}</small></div><b>{analysisState === "preparing" ? "1/2" : "2/2"}</b></div>}
           {facts.length === 0 && nodes.length === 0 ? (
             <div className="co-empty"><Sparkles size={24} /><strong>AI 会先复述它如何理解你的故事</strong><p>这里将分开显示用户明确事实、AI 暂定推测和尚未决定的关键缺口。你校正后，才会进入剧情决策。</p></div>
           ) : (
             <>
               <div className="snapshot-groups">
-                {(["user_confirmed", "ai_assumed", "open"] as Certainty[]).map((status) => <section className="snapshot-group" key={status}><div className="group-title"><strong>{certaintyLabels[status]}</strong><small>{groups[status].length} 项</small></div>{groups[status].map((fact) => <div className="fact-row" key={fact.id}><button aria-label={fact.locked ? "解锁事实" : "锁定事实"} className={`fact-lock ${fact.locked ? "locked" : ""}`} onClick={() => toggleFactLock(fact)} type="button">{fact.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button><span>{fact.statement}</span></div>)}</section>)}
+                {(["user_confirmed", "ai_assumed", "open"] as Certainty[]).map((status) => <section className="snapshot-group" key={status}><div className="group-title"><strong>{certaintyLabels[status]}</strong><small>{groups[status].length} 项</small></div>{groups[status].map((fact) => { const evidence = fact.sourceQuote ? { label: "原文依据", text: fact.sourceQuote } : fact.rationale ? { label: "推断依据", text: fact.rationale } : fact.impact ? { label: "剧情影响", text: fact.impact } : null; return <div className={`fact-row co-fact ${expandedFactId === fact.id ? "expanded" : ""}`} key={fact.id}><button aria-label={fact.locked ? "解锁事实" : "锁定事实"} className={`fact-lock ${fact.locked ? "locked" : ""}`} onClick={() => toggleFactLock(fact)} type="button">{fact.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button><span><b>{fact.statement}</b>{expandedFactId === fact.id && evidence && <small className="fact-evidence"><em>{evidence.label}</em>{evidence.text}</small>}</span><div className="fact-actions">{evidence && <button className="button ghost small" onClick={() => setExpandedFactId(expandedFactId === fact.id ? "" : fact.id)} type="button">{expandedFactId === fact.id ? "收起依据" : "看依据"}</button>}{status === "ai_assumed" && <button className="button ghost small" onClick={() => patchFact(fact, { status: "user_confirmed" })} type="button">采纳</button>}<button className="button ghost small" disabled={fact.locked} onClick={() => correctFact(fact)} type="button">纠正</button></div></div>; })}</section>)}
               </div>
               {nodes.length > 0 && <div className="story-node-list">{nodes.map((node, index) => <article className="story-node" key={node.id}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{node.title}</strong><p>{node.summary}</p><small>{node.dramaticFunction}</small></div><i className={`certainty ${node.status}`}>{certaintyLabels[node.status]}</i></article>)}</div>}
             </>

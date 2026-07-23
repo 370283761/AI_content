@@ -17,6 +17,15 @@ test("M2 共创画布：创建后进入画布并恢复原始想法", async ({ pa
   await expect(page.getByRole("button", { name: "已保存原始想法" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("原始故事想法")).toHaveValue(updatedIdea);
-  await expect(page.getByText("等待生成理解快照")).toBeVisible();
+  await page.getByRole("button", { name: "让 AI 理解这段想法" }).click();
+  await expect(page.getByText("正在整理最小上下文")).toBeVisible();
+  await expect(page.getByText("我理解的故事是这样")).toBeVisible();
+  await expect(page.getByText("用户确定").first()).toBeVisible();
+  await expect(page.getByText("AI 暂定").first()).toBeVisible();
+  await expect(page.getByText("尚未决定").first()).toBeVisible();
+  await page.getByRole("button", { name: "看依据" }).first().click();
+  await expect(page.getByText("原文依据").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("我理解的故事是这样")).toBeVisible();
   await expect(page.getByText("暂时没有需要你回答的问题")).toBeVisible();
 });

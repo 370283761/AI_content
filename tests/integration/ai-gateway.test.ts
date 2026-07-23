@@ -34,12 +34,14 @@ describe("AI gateway", () => {
   it("persists a successful structured task", async () => {
     registerAIProvider(new MockProvider(() => JSON.stringify({ summary: "理解完成", score: 1 })));
     const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: { story: "内容" } });
-    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId }, include: { attempts: true } });
 
     expect(result.data).toEqual({ summary: "理解完成", score: 1 });
     expect(task.status).toBe("success");
     expect(task.retryCount).toBe(0);
     expect(task.traceId).toBe(result.traceId);
+    expect(task.attempts).toHaveLength(1);
+    expect(task.attempts[0]).toMatchObject({ attemptNo: 1, kind: "initial", status: "success" });
   });
 
   it("returns task status from the polling API", async () => {
@@ -65,10 +67,15 @@ describe("AI gateway", () => {
     }));
 
     const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {} });
-    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId }, include: { attempts: { orderBy: { attemptNo: "asc" } } } });
     expect(result.data.summary).toBe("已修复");
     expect(task.retryCount).toBe(2);
     expect(calls).toBe(3);
+    expect(task.attempts.map((attempt) => [attempt.kind, attempt.status])).toEqual([
+      ["initial", "invalid"],
+      ["repair", "invalid"],
+      ["repair", "success"],
+    ]);
   });
 
   it("persists failures after two repair attempts", async () => {
@@ -80,10 +87,28 @@ describe("AI gateway", () => {
       failure = error as AIGatewayError;
     }
     expect(failure).toBeInstanceOf(AIGatewayError);
-    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId }, include: { attempts: { orderBy: { attemptNo: "asc" } } } });
     expect(task.status).toBe("failed");
     expect(task.retryCount).toBe(2);
     expect(task.error).toContain("validation failed");
+    expect(task.attempts).toHaveLength(3);
+    expect(task.attempts.every((attempt) => attempt.status === "invalid")).toBe(true);
+  });
+
+  it("keeps provider failures separate from a previous invalid output", async () => {
+    let calls = 0;
+    registerAIProvider(new MockProvider(() => {
+      calls += 1;
+      if (calls === 1) return JSON.stringify({ summary: "缺少 score" });
+      if (calls === 2) throw new Error("temporary provider failure");
+      return JSON.stringify({ summary: "恢复成功", score: 1 });
+    }));
+
+    const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: {} });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId }, include: { attempts: { orderBy: { attemptNo: "asc" } } } });
+    expect(task.attempts.map((attempt) => attempt.status)).toEqual(["invalid", "failed", "success"]);
+    expect(task.attempts[1].rawOutput).toBeNull();
+    expect(task.attempts[1].error).toContain("temporary provider failure");
   });
 
   it("times out, retries, and records a failed task", async () => {
@@ -94,9 +119,11 @@ describe("AI gateway", () => {
     } catch (error) {
       failure = error as AIGatewayError;
     }
-    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: failure!.taskId }, include: { attempts: true } });
     expect(task.status).toBe("failed");
     expect(task.retryCount).toBe(2);
     expect(task.error).toContain("timeout");
+    expect(task.attempts).toHaveLength(3);
+    expect(task.attempts.every((attempt) => attempt.status === "failed")).toBe(true);
   });
 });
