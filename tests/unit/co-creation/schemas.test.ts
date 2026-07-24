@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { updateCoCreationSourceSchema, updateStoryDecisionSchema } from "@/src/modules/co-creation/schemas";
+import { confirmCoCreationSchema, updateCoCreationSourceSchema, updateStoryDecisionSchema } from "@/src/modules/co-creation/schemas";
 
 describe("co-creation schemas", () => {
   it("accepts source certainty marks with valid ranges", () => {
@@ -14,5 +14,10 @@ describe("co-creation schemas", () => {
   it("keeps decision lifecycle separate from certainty status", () => {
     expect(updateStoryDecisionSchema.safeParse({ status: "answered", selectedOptionId: "evidence" }).success).toBe(true);
     expect(updateStoryDecisionSchema.safeParse({ status: "user_confirmed", selectedOptionId: "evidence" }).success).toBe(false);
+  });
+
+  it("requires explicit confirmation policy", () => {
+    expect(confirmCoCreationSchema.safeParse({ allowAiAssumptions: true }).success).toBe(true);
+    expect(confirmCoCreationSchema.safeParse({}).success).toBe(false);
   });
 });

@@ -32,3 +32,8 @@ export const updateStoryDecisionSchema = z.object({
 export const updateStoryWorkspacePhaseSchema = z.object({
   phase: z.nativeEnum(StoryWorkspacePhase),
 });
+
+export const confirmCoCreationSchema = z.object({
+  allowAiAssumptions: z.boolean(),
+  note: z.string().trim().max(2000).optional(),
+});

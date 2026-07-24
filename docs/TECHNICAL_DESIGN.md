@@ -641,7 +641,7 @@ interface IPlatformAdapter {
 | GET/PATCH | `/api/projects/:id/bible/style` | 视觉圣经 |
 | POST | `/api/projects/:id/plan/generate` | 生成整季与分集 |
 | PATCH | `/api/episodes/:id` | 分集编辑 |
-| POST | `/api/episodes/:id/regenerate` | 重生成单集 |
+| POST | `/api/episodes/:id/regenerate` | 重生成单集（锁定内容跳过） |
 | POST | `/api/episodes/:id/script/generate` | 生成剧本 |
 | GET/POST | `/api/episodes/:id/scenes` | 场景列表与创建 |
 | PATCH/DELETE | `/api/scenes/:id` | 场景更新与软删除 |
@@ -672,6 +672,8 @@ interface IPlatformAdapter {
 | GET | `/api/exports/:id/download` | 下载 ZIP |
 | GET | `/api/tasks/:id` | AI 任务状态 |
 | GET | `/api/tasks/:id/stream` | AI 任务 SSE |
+| GET | `/api/dev/ai-lab/tasks` | AI 工程实验台最近任务列表（只读） |
+| GET | `/api/dev/ai-lab/tasks/:id` | AI 工程实验台任务详情、上下文、版本与尝试（只读） |
 | GET | `/api/health` | 应用与依赖健康检查 |
 
 ### 9.3 SSE 事件示例

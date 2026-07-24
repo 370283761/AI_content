@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, CircleHelp, Lock, LockOpen, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
 type Certainty = "user_confirmed" | "ai_assumed" | "open";
@@ -74,13 +75,20 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [notice, setNotice] = useState("");
   const [analysisState, setAnalysisState] = useState<"idle" | "preparing" | "generating" | "error">("idle");
+  const [decisionState, setDecisionState] = useState<"idle" | "generating" | "error">("idle");
   const [expandedFactId, setExpandedFactId] = useState("");
   const [latestTask, setLatestTask] = useState(initial.latestAnalysisTask ?? null);
   const [phase, setPhase] = useState(initial.workspace.phase);
+  const [nodes, setNodes] = useState(initial.workspace.nodes);
+  const [architectureState, setArchitectureState] = useState<"idle" | "generating" | "error">("idle");
+  const [confirmationState, setConfirmationState] = useState<"idle" | "review" | "mapping" | "success" | "error">("idle");
+  const [confirmationResult, setConfirmationResult] = useState<{ mapped: { storyBible: number; characters: number; relationships: number; seasons: number; episodes: number }; unresolved: string[] } | null>(null);
   const [mobilePanel, setMobilePanel] = useState<"source" | "story" | "decisions">("source");
-  const nodes = initial.workspace.nodes;
   const sourceInput = useRef<HTMLTextAreaElement>(null);
-  const activeDecision = decisions.find((decision) => decision.status === "pending") ?? decisions[0];
+  const activeDecision = decisions.find((decision) => decision.status === "pending");
+  const completedDecisionCount = decisions.filter((decision) => decision.status !== "pending").length;
+  const pendingDecisionCount = decisions.filter((decision) => decision.status === "pending").length;
+  const unresolvedItems = [...facts.filter((fact) => fact.status === "open").map((fact) => fact.statement), ...nodes.filter((node) => node.status === "open").map((node) => node.title)];
   const groups = useMemo(() => ({
     user_confirmed: facts.filter((fact) => fact.status === "user_confirmed"),
     ai_assumed: facts.filter((fact) => fact.status === "ai_assumed"),
@@ -181,8 +189,62 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
         body: JSON.stringify({ selectedOptionId, status }),
       });
       setDecisions((current) => current.map((item) => item.id === decision.id ? updated : item));
+      setNotice(status === "deferred" ? "已保留 AI 推荐作为暂定方向，你之后仍可以修改。" : "剧情方向已记录，继续处理下一项关键决策。");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "决策保存失败");
+    }
+  }
+
+  async function generateDecisions() {
+    setDecisionState("generating");
+    setNotice("");
+    try {
+      const result = await request(`/api/projects/${projectId}/co-creation/decisions/generate`, { method: "POST" });
+      setDecisions(result.workspace.decisions);
+      setPhase(result.workspace.phase);
+      setDecisionState("idle");
+      setMobilePanel("decisions");
+      setNotice(result.workspace.decisions.some((decision: Decision) => decision.status === "pending")
+        ? "已生成真正影响剧情方向的问题，每个选项都标注了后续影响。"
+        : "当前理解快照没有需要追问的高影响缺口。");
+    } catch (error) {
+      setDecisionState("error");
+      setNotice(error instanceof Error ? `${error.message}。已确认事实和历史选择均已保留。` : "关键决策生成失败，可直接重试。");
+    }
+  }
+
+  async function generateStoryMap() {
+    setArchitectureState("generating");
+    setNotice("");
+    try {
+      const result = await request(`/api/projects/${projectId}/co-creation/story-map/generate`, { method: "POST" });
+      setNodes(result.workspace.nodes);
+      setPhase(result.workspace.phase);
+      setArchitectureState("idle");
+      setMobilePanel("story");
+      setNotice("故事骨架已生成。AI 暂定和未决内容仍保留状态，确认前不会写入详细设定。");
+    } catch (error) {
+      setArchitectureState("error");
+      setNotice(error instanceof Error ? `${error.message}。已有事实和决策不会被覆盖。` : "故事骨架生成失败，可直接重试。");
+    }
+  }
+
+  async function confirmMapping(allowAiAssumptions: boolean) {
+    setConfirmationState("mapping");
+    setNotice("");
+    try {
+      const result = await request(`/api/projects/${projectId}/co-creation/confirm`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ allowAiAssumptions }),
+      });
+      setConfirmationResult(result);
+      setPhase(result.phase);
+      setConfirmationState("success");
+      setNotice("已生成详细设定草稿。AI 暂定和未决项仍显示在来源标记中，可继续人工校正。");
+    } catch (error) {
+      setConfirmationState("error");
+      setNotice(error instanceof Error ? error.message : "确认映射失败，原始共创内容已保留。");
     }
   }
 
@@ -225,21 +287,27 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
               <div className="snapshot-groups">
                 {(["user_confirmed", "ai_assumed", "open"] as Certainty[]).map((status) => <section className="snapshot-group" key={status}><div className="group-title"><strong>{certaintyLabels[status]}</strong><small>{groups[status].length} 项</small></div>{groups[status].map((fact) => { const evidence = fact.sourceQuote ? { label: "原文依据", text: fact.sourceQuote } : fact.rationale ? { label: "推断依据", text: fact.rationale } : fact.impact ? { label: "剧情影响", text: fact.impact } : null; return <div className={`fact-row co-fact ${expandedFactId === fact.id ? "expanded" : ""}`} key={fact.id}><button aria-label={fact.locked ? "解锁事实" : "锁定事实"} className={`fact-lock ${fact.locked ? "locked" : ""}`} onClick={() => toggleFactLock(fact)} type="button">{fact.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button><span><b>{fact.statement}</b>{expandedFactId === fact.id && evidence && <small className="fact-evidence"><em>{evidence.label}</em>{evidence.text}</small>}</span><div className="fact-actions">{evidence && <button className="button ghost small" onClick={() => setExpandedFactId(expandedFactId === fact.id ? "" : fact.id)} type="button">{expandedFactId === fact.id ? "收起依据" : "看依据"}</button>}{status === "ai_assumed" && <button className="button ghost small" onClick={() => patchFact(fact, { status: "user_confirmed" })} type="button">采纳</button>}<button className="button ghost small" disabled={fact.locked} onClick={() => correctFact(fact)} type="button">纠正</button></div></div>; })}</section>)}
               </div>
+              {nodes.length === 0 && <div className="story-map-cta"><div><strong>准备把理解整理成故事骨架？</strong><p>这一步只生成可审阅草稿，不会直接创建正式分集。</p></div><button className="button" disabled={architectureState === "generating"} onClick={generateStoryMap} type="button"><Sparkles size={14} />{architectureState === "generating" ? "正在整理故事骨架…" : architectureState === "error" ? "重试生成故事骨架" : "生成故事骨架"}</button></div>}
               {nodes.length > 0 && <div className="story-node-list">{nodes.map((node, index) => <article className="story-node" key={node.id}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{node.title}</strong><p>{node.summary}</p><small>{node.dramaticFunction}</small></div><i className={`certainty ${node.status}`}>{certaintyLabels[node.status]}</i></article>)}</div>}
+              {nodes.length > 0 && <button className="button ghost wide" disabled={architectureState === "generating"} onClick={generateStoryMap} type="button">{architectureState === "generating" ? "正在重新整理…" : "重新生成故事骨架"}</button>}
+              {nodes.length > 0 && phase !== "ready" && <div className="confirmation-panel"><div className="section-kicker">确认边界</div><h3>把共创草稿变成可编辑设定</h3><p>这一步会创建 StoryBible、角色、关系、第一季和分集草稿。不会生成镜头，也不会发送到外部视频平台。</p><div className="confirmation-summary"><span><b>{facts.filter((fact) => fact.status === "user_confirmed").length}</b> 用户确定</span><span><b>{facts.filter((fact) => fact.status === "ai_assumed" || nodes.some((node) => node.status === "ai_assumed")).length}</b> AI 暂定</span><span><b>{unresolvedItems.length + pendingDecisionCount}</b> 尚未决定</span></div>{(unresolvedItems.length > 0 || pendingDecisionCount > 0) && <div className="warning">仍有 {unresolvedItems.length + pendingDecisionCount} 项未决内容。允许 AI 暂定后可以继续，未决内容会保留为待补充。</div>}<div className="inline-actions"><button className="button secondary" disabled={confirmationState === "mapping" || pendingDecisionCount > 0} onClick={() => void confirmMapping(false)} type="button">确认明确内容</button><button className="button" disabled={confirmationState === "mapping"} onClick={() => void confirmMapping(true)} type="button">{confirmationState === "mapping" ? "正在生成草稿…" : "允许 AI 暂定继续"}</button></div></div>}
+              {phase === "ready" && <div className="confirmation-success"><strong>详细设定草稿已生成</strong><p>{confirmationResult ? `已生成 ${confirmationResult.mapped.characters} 个角色、${confirmationResult.mapped.episodes} 个分集；${confirmationResult.unresolved.length} 项仍待补充。` : "共创结果已映射为可编辑业务草稿。"}</p><div className="inline-actions"><Link className="button small" href={`/projects/${projectId}/setup`}>查看项目设定</Link><Link className="button secondary small" href={`/projects/${projectId}/planning`}>查看剧集规划</Link></div></div>}
             </>
           )}
         </main>
 
         <aside className={`card co-decision-panel co-panel-${mobilePanel === "decisions" ? "active" : "inactive"}`}>
           <div className="section-kicker">当前关键决策</div>
+          {decisionState === "generating" && <div className="analysis-run generating"><span><Sparkles size={15} /></span><div><strong>DecisionAgent 正在筛选高影响缺口</strong><small>最多生成 3 题，普通细节不会打断你</small></div><b>AI</b></div>}
           {!activeDecision ? (
-            <div className="co-empty compact"><CircleHelp size={23} /><strong>暂时没有需要你回答的问题</strong><p>理解快照完成后，AI 每轮最多提出 3 个高影响问题。</p></div>
+            <div className="co-empty compact"><CircleHelp size={23} /><strong>{completedDecisionCount ? "这一轮关键决策已处理完成" : "暂时没有需要你回答的问题"}</strong><p>{facts.length ? completedDecisionCount ? "已做出的选择会进入下一步故事骨架；也可以基于剩余缺口再生成一轮。" : "让 AI 从尚未决定的缺口中筛选真正改变剧情方向的问题。" : "理解快照完成后，AI 每轮最多提出 3 个高影响问题。"}</p>{facts.length > 0 && <button className="button wide" disabled={decisionState === "generating"} onClick={generateDecisions} type="button"><Sparkles size={14} />{decisionState === "generating" ? "正在生成关键决策…" : decisionState === "error" ? "重试生成关键决策" : completedDecisionCount ? "生成下一轮关键决策" : "生成关键决策"}</button>}</div>
           ) : (
             <>
-              <div className="decision-count">关键决策 {decisions.indexOf(activeDecision) + 1} / {decisions.length}</div>
+              <div className="decision-count">待处理 {decisions.filter((decision) => decision.status === "pending").length} 题 · 已完成 {completedDecisionCount} 题</div>
               <h2>{activeDecision.question}</h2><p className="page-copy">{activeDecision.reason}</p>
               <div className="decision-options">{optionsOf(activeDecision.options).map((option) => <button className={`decision-option ${activeDecision.selectedOptionId === option.id ? "selected" : ""}`} key={option.id} onClick={() => answerDecision(activeDecision, option.id, "answered")} type="button"><span className="radio">{activeDecision.selectedOptionId === option.id ? <Check size={14} /> : null}</span><span><strong>{option.title}{option.recommended && <em>AI 推荐</em>}</strong><small>{option.impact}</small></span></button>)}</div>
               <button className="button ghost wide" onClick={() => { const option = optionsOf(activeDecision.options).find((item) => item.recommended) ?? optionsOf(activeDecision.options)[0]; if (option) void answerDecision(activeDecision, option.id, "deferred"); }} type="button">暂时不决定，使用 AI 推荐</button>
+              <button className="button ghost wide" disabled={decisionState === "generating"} onClick={generateDecisions} type="button">重新生成未回答问题</button>
             </>
           )}
         </aside>

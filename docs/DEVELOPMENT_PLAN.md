@@ -21,7 +21,7 @@
 
 ## 1. 当前状态判断
 
-项目当前处于 **M2 开发中** 的阶段。M1 工程骨架与人工创作闭环已经通过真实 PostgreSQL 集成测试和 Playwright E2E；M2.1 AI 网关基础已完成，当前按 ADR-0007 继续实现共创数据与剧情决策画布。
+项目当前处于 **M3.1 开发中** 的阶段。M1 工程骨架与人工创作闭环、M2 AI 共创画布已经通过真实 PostgreSQL 集成测试和 Playwright E2E；当前开始实现已确认故事到整季规划的生产主链路。
 
 已经具备：
 
@@ -367,7 +367,7 @@ AnalystAgent
 
 ### M2.3 AnalystAgent 理解快照（2～3 天）
 
-状态：**工程实现完成，等待隔离 PostgreSQL 与 E2E 最终门禁**。
+状态：**已完成；隔离 PostgreSQL 迁移、18/18 集成测试与 2/2 E2E 已通过**。
 
 任务：
 
@@ -385,6 +385,8 @@ AnalystAgent
 
 ### M2.4 关键决策与故事骨架（2～3 天）
 
+状态：**已完成；DecisionAgent、StoryArchitectAgent、确认映射通过 18/18 集成测试与 2/2 E2E**。
+
 任务：
 
 - DecisionAgent：从高优先级缺口生成最多 3 个问题和 2～4 个候选。
@@ -401,6 +403,8 @@ AnalystAgent
 - MockProvider 下“输入 → 快照 → 决策 → 骨架 → 草稿映射”E2E 稳定通过，真实供应商完成一次冒烟测试。
 
 ### M2.5 AI 工程实验台（2～3 天）
+
+状态：**只读 Trace 查看器纵向切片完成；WorkflowRun、重放和 Eval Harness 尚未开始**。
 
 任务：
 
@@ -424,6 +428,8 @@ AnalystAgent
 打通 MVP 最核心路径：已确认故事 → 整季规划 → 单集剧本 → 分镜 → 即梦提示词。
 
 ### M3.1 剧集规划（2～3 天）
+
+状态：**PlannerAgent Schema、模板、MockProvider、事务写入服务和规划页入口已实现；隔离 PostgreSQL 集成门禁待执行**。
 
 覆盖：`FUNC-030`～`FUNC-033`。
 

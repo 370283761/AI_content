@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Clapperboard, GripVertical, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Clapperboard, GripVertical, Plus, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +20,47 @@ export function PlanningEditor({ projectId, initialEpisodes }: { projectId: stri
   const [episodes, setEpisodes] = useState(initialEpisodes);
   const [message, setMessage] = useState("");
   const [draggedId, setDraggedId] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [regeneratingId, setRegeneratingId] = useState("");
+  const [issues, setIssues] = useState<Array<{ episodeOrder: number; message: string }>>([]);
   const router = useRouter();
+
+  async function generatePlanning() {
+    setGenerating(true);
+    setMessage("");
+    try {
+      const result = await api(`/api/projects/${projectId}/plan/generate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "full" }),
+      });
+      setEpisodes(result.episodes.map((episode: Episode) => ({ ...episode, scenes: episode.scenes ?? [] })));
+      setIssues(result.consistencyIssues ?? []);
+      setMessage(`AI 已生成 ${result.episodes.length} 集规划${result.skippedLockedEpisodeOrders?.length ? `，跳过已锁定的第 ${result.skippedLockedEpisodeOrders.join("、")} 集` : ""}`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "AI 生成失败，请稍后重试");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function regenerateEpisode(episode: Episode) {
+    setRegeneratingId(episode.id);
+    setMessage("");
+    try {
+      const result = await api(`/api/episodes/${episode.id}/regenerate`, { method: "POST" });
+      const updated = result.episodes[0];
+      setEpisodes((items) => items.map((item) => item.id === episode.id ? { ...item, ...updated, scenes: item.scenes } : item));
+      setIssues(result.consistencyIssues ?? []);
+      setMessage(result.skippedLockedEpisodeOrders?.includes(episode.order) ? `第 ${episode.order} 集已锁定，未覆盖用户内容` : `第 ${episode.order} 集已重新生成`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "AI 重生成失败，请稍后重试");
+    } finally {
+      setRegeneratingId("");
+    }
+  }
 
   async function addEpisode(formData: FormData) {
     try {
@@ -60,14 +100,15 @@ export function PlanningEditor({ projectId, initialEpisodes }: { projectId: stri
 
   return <>
     <StageStepper active="planning" projectId={projectId} />
-    <div className="page-head"><div><h1 className="page-title">剧集规划</h1><p className="page-copy">人工建立分集卡片，明确每集钩子、冲突和结尾悬念。</p></div></div>
+    <div className="page-head"><div><h1 className="page-title">剧集规划</h1><p className="page-copy">先让 AI 根据已确认设定生成整季骨架，再逐集人工调整钩子、冲突和结尾悬念。</p></div><button className="button" disabled={generating} onClick={() => void generatePlanning()} type="button"><Sparkles size={15} />{generating ? "正在生成整季…" : "AI 生成整季规划"}</button></div>
     {message && <div className="warning" style={{ marginBottom: 14 }}>{message}</div>}
+    {issues.length > 0 && <div className="card" style={{ marginBottom: 14 }}><strong>一致性提醒</strong>{issues.map((issue) => <p key={`${issue.episodeOrder}-${issue.message}`} style={{ marginBottom: 0 }}>第 {issue.episodeOrder} 集：{issue.message}</p>)}</div>}
     <div className="grid" style={{ gridTemplateColumns: "1fr 350px", alignItems: "start" }}>
       <div className="episode-grid">
         {episodes.map((episode) => {
           const duration = episode.scenes.reduce((sum, scene) => sum + scene.durationEst, 0);
           const shots = episode.scenes.reduce((sum, scene) => sum + scene.shots.length, 0);
-          return <article className={`card episode-card ${draggedId === episode.id ? "dragging" : ""}`} draggable key={episode.id} onDragEnd={() => setDraggedId("")} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedId(episode.id)} onDrop={() => { const dragged = episodes.find((item) => item.id === draggedId); if (dragged && dragged.id !== episode.id) void move(dragged, episode.order); }}><div className="episode-index"><GripVertical size={13} /> EP {String(episode.order).padStart(2,"0")}</div><h2>{episode.title}</h2><p><strong>开场钩子：</strong>{episode.hook || "待补充"}</p><p><strong>核心冲突：</strong>{episode.conflict || "待补充"}</p><p><strong>主要剧情：</strong>{episode.mainPlot || "待补充"}</p><p><strong>结尾悬念：</strong>{episode.cliffhanger || "待补充"}</p><div className="meta"><span>目标 {episode.targetDuration}s</span><span>当前 {duration}s</span><span>{shots} 镜头</span></div><div className="inline-actions" style={{ marginTop: 14 }}><button className="button secondary small" disabled={episode.order === 1} onClick={() => void move(episode, episode.order - 1)}><ArrowUp size={13} /></button><button className="button secondary small" disabled={episode.order === episodes.length} onClick={() => void move(episode, episode.order + 1)}><ArrowDown size={13} /></button><button className="button secondary small" onClick={()=>void editEpisode(episode)}>编辑分集</button><button className="button danger small" onClick={() => void removeEpisode(episode)}><Trash2 size={13} /></button><Link className="button small" href={`/projects/${projectId}/episodes/${episode.id}/script`}><Clapperboard size={13} /> 编辑剧本</Link></div></article>;
+          return <article className={`card episode-card ${draggedId === episode.id ? "dragging" : ""}`} draggable key={episode.id} onDragEnd={() => setDraggedId("")} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedId(episode.id)} onDrop={() => { const dragged = episodes.find((item) => item.id === draggedId); if (dragged && dragged.id !== episode.id) void move(dragged, episode.order); }}><div className="episode-index"><GripVertical size={13} /> EP {String(episode.order).padStart(2,"0")}</div><h2>{episode.title}</h2><p><strong>开场钩子：</strong>{episode.hook || "待补充"}</p><p><strong>核心冲突：</strong>{episode.conflict || "待补充"}</p><p><strong>主要剧情：</strong>{episode.mainPlot || "待补充"}</p><p><strong>结尾悬念：</strong>{episode.cliffhanger || "待补充"}</p><div className="meta"><span>目标 {episode.targetDuration}s</span><span>当前 {duration}s</span><span>{shots} 镜头</span></div><div className="inline-actions" style={{ marginTop: 14 }}><button className="button secondary small" disabled={episode.order === 1} onClick={() => void move(episode, episode.order - 1)}><ArrowUp size={13} /></button><button className="button secondary small" disabled={episode.order === episodes.length} onClick={() => void move(episode, episode.order + 1)}><ArrowDown size={13} /></button><button className="button secondary small" disabled={regeneratingId === episode.id} onClick={() => void regenerateEpisode(episode)}>{regeneratingId === episode.id ? "生成中…" : "AI 重生成"}</button><button className="button secondary small" onClick={()=>void editEpisode(episode)}>编辑分集</button><button className="button danger small" onClick={() => void removeEpisode(episode)}><Trash2 size={13} /></button><Link className="button small" href={`/projects/${projectId}/episodes/${episode.id}/script`}><Clapperboard size={13} /> 编辑剧本</Link></div></article>;
         })}
         {episodes.length === 0 && <div className="card empty"><strong>还没有分集</strong>创建第一集，建议目标时长设为 60 秒。</div>}
       </div>

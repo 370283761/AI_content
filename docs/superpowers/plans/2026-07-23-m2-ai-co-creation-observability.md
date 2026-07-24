@@ -44,10 +44,10 @@
 
 **Produces:** `AITaskAttempt` records and `promptVersion`, `schemaVersion`, `agentVersion` metadata on every AI task.
 
-- [ ] Add failing integration assertions for successful, invalid, repaired, and failed attempts.
-- [ ] Add the Prisma model and migration.
-- [ ] Persist one attempt per provider call, including raw output, issues, usage, duration, and error.
-- [ ] Run `pnpm typecheck` and the gateway integration suite.
+- [x] Add failing integration assertions for successful, invalid, repaired, and failed attempts.
+- [x] Add the Prisma model and migration.
+- [x] Persist one attempt per provider call, including raw output, issues, usage, duration, and error.
+- [ ] Run `pnpm typecheck` and the gateway integration suite (typecheck passed; gateway suite must rerun after the mixed-failure regression case).
 
 ### Task 3: Implement AnalystAgent contract and deterministic MockProvider
 
@@ -60,10 +60,10 @@
 
 **Produces:** `analystOutputSchema`, versioned prompt metadata, and stable local structured output.
 
-- [ ] Add Schema tests covering confirmed facts, assumptions, gaps, characters, and recommended structure.
-- [ ] Implement the exact AGENTS.md AnalystAgent output contract.
-- [ ] Load and render the versioned Analyst prompt.
-- [ ] Return deterministic story-analysis output from the default MockProvider.
+- [x] Add Schema tests covering confirmed facts, assumptions, gaps, characters, and recommended structure.
+- [x] Implement the exact AGENTS.md AnalystAgent output contract.
+- [x] Load and render the versioned Analyst prompt.
+- [x] Return deterministic story-analysis output from the default MockProvider.
 
 ### Task 4: Persist a correctable understanding snapshot
 
@@ -76,10 +76,10 @@
 
 **Produces:** `analyzeStory(projectId)` and `POST /api/projects/:id/co-creation/analyze`.
 
-- [ ] Test that analysis creates separated StoryFact rows and an analysis snapshot.
-- [ ] Test that regeneration preserves locked facts and replaces only unlocked AI output.
-- [ ] Invoke the gateway with only source content, project parameters, and source version context.
-- [ ] Persist output transactionally after Schema validation.
+- [x] Test that analysis creates separated StoryFact rows and an analysis snapshot.
+- [x] Test that regeneration preserves locked facts and replaces only unlocked AI output.
+- [x] Invoke the gateway with only source content, project parameters, and source version context.
+- [x] Persist output transactionally after Schema validation.
 
 ### Task 5: Connect creator-facing AI interactions
 
@@ -90,11 +90,11 @@
 
 **Produces:** AI preparation/generation states, evidence expansion, fact correction/adoption/locking, retry, and task summary.
 
-- [ ] Add an E2E assertion for idea → analysis → separated fact groups → refresh recovery.
-- [ ] Save source before analysis and show preparation/generation states.
-- [ ] Show source quote or AI rationale on demand.
-- [ ] Support edit, adopt, and lock without regenerating the entire snapshot.
-- [ ] Show a recoverable error state and retain source content on failure.
+- [x] Add an E2E assertion for idea → analysis → separated fact groups → refresh recovery.
+- [x] Save source before analysis and show preparation/generation states.
+- [x] Show source quote or AI rationale on demand.
+- [x] Support edit, adopt, and lock without regenerating the entire snapshot.
+- [x] Show a recoverable error state and retain source content on failure.
 
 ### Task 6: Close M2.3 delivery
 
@@ -108,7 +108,7 @@
 
 **Produces:** Updated M2 status, test ledger, and the next M2.4/M2.5 boundary.
 
-- [ ] Run Prisma generation, migrations, lint, typecheck, unit, integration, E2E, and build.
+- [x] Run Prisma generation, migrations, lint, typecheck, unit, integration, E2E, and build (2026-07-24: integration 16/16, E2E 2/2).
 - [ ] Mark AnalystAgent complete only after creator E2E and task-attempt assertions pass.
 - [ ] Record M2.4 as WorkflowRun/DecisionAgent/StoryArchitectAgent and M2.5 as the internal AI lab.
 - [ ] Commit in reversible slices and stop all temporary services.

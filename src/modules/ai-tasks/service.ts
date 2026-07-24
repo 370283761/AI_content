@@ -8,3 +8,14 @@ export async function getAITask(taskId: string) {
   await getProject(task.projectId);
   return task;
 }
+
+export async function listAITasks(limit = 50) {
+  return prisma.aITask.findMany({
+    take: Math.min(Math.max(limit, 1), 100),
+    orderBy: { createdAt: "desc" },
+    include: {
+      project: { select: { id: true, name: true } },
+      attempts: { orderBy: { attemptNo: "asc" }, select: { status: true } },
+    },
+  });
+}

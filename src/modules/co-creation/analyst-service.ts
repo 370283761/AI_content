@@ -44,6 +44,9 @@ export async function analyzeStory(projectId: string) {
     const lockedIds = new Set(lockedFacts.map((fact) => fact.id));
     const lockedExternalIds = new Set(lockedFacts.map((fact) => fact.externalId).filter(Boolean));
     await tx.storyFact.deleteMany({ where: { workspaceId: workspace.id, id: { notIn: [...lockedIds] } } });
+    await tx.storyDecision.deleteMany({
+      where: { workspaceId: workspace.id, status: "pending" },
+    });
 
     let order = 1;
     for (const fact of lockedFacts) {
