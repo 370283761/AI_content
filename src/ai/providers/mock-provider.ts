@@ -144,6 +144,73 @@ function planningFixture(request: ProviderRequest) {
   };
 }
 
+function scriptGenerationFixture(request: ProviderRequest) {
+  const target = Math.max(15, Number(request.input.targetDurationSec ?? 60));
+  const characters = Array.isArray(request.input.relatedCharacters)
+    ? request.input.relatedCharacters.filter(
+      (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item),
+    )
+    : [];
+  const names = characters.map((item) => String(item.name ?? "")).filter(Boolean);
+  const locations = Array.isArray(request.input.availableLocations)
+    ? request.input.availableLocations.filter(
+      (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item),
+    )
+    : [];
+  const location = String(locations[0]?.name ?? "未指定地点");
+  const durations = [Math.floor(target * 0.25), Math.floor(target * 0.45)];
+  durations.push(target - durations[0] - durations[1]);
+  const protagonist = names[0] ?? "主角";
+  const opponent = names[1] ?? "对手";
+  const scenes = [
+    {
+      title: "钩子出现",
+      visualDescription: "关键证据突然进入画面。",
+      emotionalGoal: "警觉",
+      action: `${protagonist}发现异常`,
+      dialogue: "这不可能。",
+    },
+    {
+      title: "冲突升级",
+      visualDescription: "双方围绕证据正面对峙。",
+      emotionalGoal: "压迫",
+      action: `${opponent}试图夺走证据`,
+      dialogue: "把它交给我。",
+    },
+    {
+      title: "悬念收束",
+      visualDescription: "新的线索把矛盾指向更亲近的人。",
+      emotionalGoal: "震惊",
+      action: `${protagonist}看清证据背面的名字`,
+      dialogue: "原来你早就知道。",
+    },
+  ].map((scene, index) => ({
+    order: index + 1,
+    title: scene.title,
+    location,
+    time: index === 2 ? "稍后" : "夜",
+    durationSecEst: durations[index],
+    characters: names.slice(0, 2),
+    visualDescription: scene.visualDescription,
+    actions: [scene.action],
+    dialogues: [{ speaker: index === 1 ? opponent : protagonist, line: scene.dialogue }],
+    narration: "",
+    emotionalGoal: scene.emotionalGoal,
+  }));
+
+  return {
+    scenes,
+    metrics: {
+      totalDurationSecEst: target,
+      dialogueDurationSecEst: Math.max(3, Math.round(target * 0.2)),
+      suggestedShotCount: Math.max(8, Math.min(15, Math.round(target / 5))),
+    },
+    warnings: names.length === 0
+      ? ["当前分集没有已确认角色，生成后需要用户补充角色引用。"]
+      : [],
+  };
+}
+
 export class MockProvider implements AIProvider {
   readonly name = "mock";
 
@@ -156,6 +223,8 @@ export class MockProvider implements AIProvider {
           ? storyArchitectureFixture(request)
         : request.task === "planning"
           ? planningFixture(request)
+          : request.task === "script_generation"
+            ? scriptGenerationFixture(request)
         : request.input,
   )) {}
 
