@@ -5,12 +5,14 @@ import { z } from "zod";
 import { AIGatewayError, invokeAI } from "@/src/ai/gateway";
 import { clearAIProviderOverrides, registerAIProvider } from "@/src/ai/provider-registry";
 import { MockProvider } from "@/src/ai/providers/mock-provider";
+import { setAIModelRoute, upsertAIProviderSetting } from "@/src/modules/ai-settings/service";
 import { createProject } from "@/src/modules/projects/service";
 import { prisma } from "@/src/shared/db/prisma";
 import { GET as getTaskRoute } from "@/app/api/tasks/[id]/route";
 
 const outputSchema = z.object({ summary: z.string().min(1), score: z.number().int().min(1) });
 let projectId = "";
+let workspaceId = "";
 
 describe("AI gateway", () => {
   beforeAll(async () => {
@@ -21,9 +23,14 @@ describe("AI gateway", () => {
       params: { targetEpisodeLength: 60, aspectRatio: "9:16", style: "二次元赛璐璐" },
     });
     projectId = project.id;
+    workspaceId = project.workspaceId;
   });
 
-  beforeEach(() => clearAIProviderOverrides());
+  beforeEach(async () => {
+    clearAIProviderOverrides();
+    await prisma.aiModelRoute.deleteMany({ where: { workspaceId } });
+    await prisma.aiProviderSetting.deleteMany({ where: { workspaceId } });
+  });
 
   afterAll(async () => {
     clearAIProviderOverrides();
@@ -42,6 +49,53 @@ describe("AI gateway", () => {
     expect(task.traceId).toBe(result.traceId);
     expect(task.attempts).toHaveLength(1);
     expect(task.attempts[0]).toMatchObject({ attemptNo: 1, kind: "initial", status: "success" });
+  });
+
+  it("uses the workspace provider and model route and records the actual selection", async () => {
+    await upsertAIProviderSetting("workspace-mock", {
+      displayName: "Workspace Mock",
+      type: "mock",
+      baseUrl: "http://mock.local",
+      defaultModel: "workspace-structured-v2",
+      enabled: true,
+    });
+    await setAIModelRoute("story_analysis", { providerKey: "workspace-mock", model: "workspace-analysis-v3" });
+    const workspaceProvider = new MockProvider(() => JSON.stringify({ summary: "工作空间路由生效", score: 3 }));
+    registerAIProvider({ name: "workspace-mock", invoke: workspaceProvider.invoke.bind(workspaceProvider) });
+
+    const result = await invokeAI({ projectId, task: "story_analysis", schema: outputSchema, system: "test", input: { sourceContent: "测试故事" } });
+    const task = await prisma.aITask.findUniqueOrThrow({ where: { id: result.taskId } });
+
+    expect(result).toMatchObject({ provider: "workspace-mock", model: "workspace-analysis-v3" });
+    expect(task).toMatchObject({ provider: "workspace-mock", model: "workspace-analysis-v3", status: "success" });
+  });
+
+  it("lets an internal request override the workspace provider and model without changing the saved route", async () => {
+    await upsertAIProviderSetting("workspace-mock", {
+      displayName: "Workspace Mock",
+      type: "mock",
+      baseUrl: "http://mock.local",
+      defaultModel: "workspace-structured-v2",
+      enabled: true,
+    });
+    await setAIModelRoute("story_analysis", { providerKey: "workspace-mock", model: "workspace-analysis-v3" });
+    registerAIProvider(new MockProvider(() => JSON.stringify({ summary: "单次覆盖生效", score: 4 })));
+
+    const result = await invokeAI({
+      projectId,
+      task: "story_analysis",
+      schema: outputSchema,
+      system: "test",
+      input: {},
+      provider: "mock",
+      model: "request-only-model",
+    });
+
+    expect(result).toMatchObject({ provider: "mock", model: "request-only-model" });
+    expect((await prisma.aiModelRoute.findFirstOrThrow({ where: { workspaceId, taskKind: "story_analysis" } }))).toMatchObject({
+      providerKey: "workspace-mock",
+      model: "workspace-analysis-v3",
+    });
   });
 
   it("returns task status from the polling API", async () => {

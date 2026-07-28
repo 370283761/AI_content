@@ -1,5 +1,13 @@
 import { getAITask, listAITasks } from "@/src/modules/ai-tasks/service";
 
+function routeSource(inputRef: unknown) {
+  if (!inputRef || typeof inputRef !== "object" || Array.isArray(inputRef)) return "legacy";
+  const execution = (inputRef as Record<string, unknown>).execution;
+  if (!execution || typeof execution !== "object" || Array.isArray(execution)) return "legacy";
+  const source = (execution as Record<string, unknown>).source;
+  return source === "request" || source === "database" || source === "file" ? source : "legacy";
+}
+
 export async function getAILabOverview() {
   const tasks = await listAITasks();
   return tasks.map((task) => ({
@@ -10,6 +18,7 @@ export async function getAILabOverview() {
     status: task.status,
     provider: task.provider,
     model: task.model,
+    routeSource: routeSource(task.inputRef),
     agentVersion: task.agentVersion,
     promptVersion: task.promptVersion,
     schemaVersion: task.schemaVersion,
@@ -25,6 +34,7 @@ export async function getAILabTask(taskId: string) {
   const task = await getAITask(taskId);
   return {
     ...task,
+    routeSource: routeSource(task.inputRef),
     inputRef: task.inputRef,
     outputRef: task.outputRef,
     attempts: task.attempts,

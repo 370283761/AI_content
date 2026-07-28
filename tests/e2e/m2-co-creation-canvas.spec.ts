@@ -9,6 +9,8 @@ test("M2 共创画布：创建后进入画布并恢复原始想法", async ({ pa
 
   await expect(page).toHaveURL(/\/projects\/[^/]+\/co-creation/);
   await expect(page.getByRole("heading", { name: "剧情决策画布" })).toBeVisible();
+  await expect(page.getByText("模拟 AI").first()).toBeVisible();
+  await expect(page.getByText("mock-structured-v1").first()).toBeVisible();
   await expect(page.getByLabel("原始故事想法")).toHaveValue(initialIdea);
 
   const updatedIdea = `${initialIdea} 女主最后可能主动放弃继承权。`;

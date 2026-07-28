@@ -2,8 +2,8 @@
 
 > 文档用途：作为架构、后端、前端、AI 工程与 DevOps 的共同技术上下文，基于 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) V0.3 需求基线派生。
 >
-> 当前版本：V0.2（并入故事共创画布）
-> 更新时间：2026-07-17
+> 当前版本：V0.3（并入模型供应商与调用模型配置中心）
+> 更新时间：2026-07-27
 > 状态：已确认（M0.5 架构基线；Seedance 平台能力仍按配置迭代）
 
 ---
@@ -14,7 +14,7 @@
 
 ### 1.1 设计目标
 
-1. **可交付**：直接支持 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) 第 18 章 12 条验收标准。
+1. **可交付**：直接支持 [MVP_REQUIREMENTS.md](./MVP_REQUIREMENTS.md) 第 18 章 13 条验收标准。
 2. **可扩展**：模块解耦，未来可平滑接入更多视频平台、模型供应商和多用户体系。
 3. **可维护**：模块化单体优先，避免过早引入微服务与分布式复杂度。
 4. **可观测**：关键 AI 任务、导出任务、生成结果流转均可追踪。
@@ -207,9 +207,10 @@
 
 ### 4.11 ai-gateway（AI 模型网关与任务）
 
-- **职责**：多供应商抽象、Schema 校验、重试、令牌与成本记录、异步任务调度。
-- **关键实体**：`AITask`、`AIProviderConfig`。
+- **职责**：多供应商抽象、工作空间级 Provider/Model 路由、Schema 校验、重试、令牌与成本记录、异步任务调度。
+- **关键实体**：`AITask`、`AIProviderSetting`、`AIModelRoute`、`AIProviderConfig`（文件回退）。
 - **接口内部**：`gateway.invoke({ task, schema, provider, context })`。
+- **配置入口**：`/settings/ai`；API Key 仅服务端加密保存或从环境变量读取。
 
 ---
 
@@ -219,6 +220,8 @@
 
 ```text
 Workspace (默认单租户)
+├── AIProviderSetting (provider, base_url, default_model, encrypted_key)
+├── AIModelRoute (task_kind, provider_key, model)
 └── User (默认用户)
     └── Project (workspace_id, owner_id, name, params, quota_used, quota_limit=1GB)
     ├── SourceDocument (kind: novel_generated | pasted | idea)
@@ -388,6 +391,30 @@ prompt_tokens, output_tokens, cost_cents, duration_ms
 error, created_at
 ```
 
+**AIProviderSetting**
+```text
+id, workspace_id, key
+display_name
+type              -- mock | anthropic | openai
+base_url
+default_model
+api_key_ciphertext -- AES-256-GCM，仅服务端解密
+api_key_last4      -- 仅用于脱敏显示
+enabled
+created_at, updated_at
+unique(workspace_id, key)
+```
+
+**AIModelRoute**
+```text
+id, workspace_id
+task_kind          -- story_analysis | planning | script_generation ...
+provider_key
+model
+created_at, updated_at
+unique(workspace_id, task_kind)
+```
+
 - `AITask` 同时记录 `agent_version`、`prompt_version`、`schema_version` 和渲染后的系统 Prompt。
 - 创作者页面只展示必要的版本与失败恢复信息；完整上下文、Prompt 和修复过程进入内部 AI 工程实验台。
 
@@ -399,6 +426,8 @@ error, created_at
 - `Shot(scene_id, order)` 联合唯一
 - `PromptVersion(shot_id, version_no)` 联合唯一
 - `ContentVersion(entity_type, entity_id, version_no)` 联合唯一
+- `AIProviderSetting(workspace_id, key)` 联合唯一
+- `AIModelRoute(workspace_id, task_kind)` 联合唯一
 - `Reference(from_type, from_id)` 与 `(to_type, to_id)` 双向索引
 - 软删除字段 `deleted_at` 用于关键实体，避免误删
 
@@ -474,6 +503,16 @@ todo ─提交─> submitted ─回填结果─> generated ─采用─> adopted
 6. 异步任务化，支持长任务与恢复。
 
 ### 7.2 供应商配置
+
+系统运行时采用以下优先级：
+
+```text
+单次内部调用显式覆盖
+> 工作空间 AIModelRoute / AIProviderSetting
+> config/ai-providers.json
+```
+
+`/settings/ai` 只写数据库，不修改仓库配置文件。API Key 使用 `AI_CREDENTIALS_ENCRYPTION_KEY` 派生的 AES-256-GCM 密钥加密；如果数据库没有密钥，Provider 可以继续使用 `api_key_env` 指向的环境变量。任何查询 API、日志、AITask 或页面均不得包含密钥明文。
 
 配置文件示例（`config/ai-providers.json`）：
 
@@ -666,7 +705,10 @@ interface IPlatformAdapter {
 | POST | `/api/uploads/presign` | 获取对象存储预签名上传 URL |
 | POST | `/api/projects/:id/impact/analyze` | 分析上游修改影响 |
 | POST | `/api/projects/:id/impact/apply` | 应用用户确认的影响同步 |
-| GET/PATCH | `/api/settings/ai-providers` | 读取/修改非密钥供应商配置 |
+| GET | `/api/settings/ai-providers` | 获取脱敏后的供应商、模型和任务路由总览 |
+| PUT | `/api/settings/ai-providers/:key` | 保存供应商、Base URL、默认模型和加密 API Key |
+| POST | `/api/settings/ai-providers/:key/test` | 显式测试供应商连接，不写故事业务实体 |
+| PUT | `/api/settings/ai-routes/:task` | 配置单个 Agent 任务使用的 Provider 和 Model |
 | POST | `/api/episodes/:id/export` | 创建导出任务 |
 | GET | `/api/exports/:id` | 导出状态 |
 | GET | `/api/exports/:id/download` | 下载 ZIP |
@@ -702,6 +744,8 @@ data: {"code":"MODEL_TIMEOUT","message":"..."}
 app/
 ├── (public)/
 │   └── page.tsx                     # 落地页
+├── settings/
+│   └── ai/page.tsx                  # 工作空间模型供应商、模型和 Agent 路由设置
 ├── projects/
 │   ├── page.tsx                     # 项目列表
 │   ├── new/page.tsx                 # 创建项目
@@ -715,7 +759,7 @@ app/
 │       │   ├── script/page.tsx      # 单集剧本
 │       │   ├── shots/page.tsx       # 分镜编辑
 │       │   └── production/page.tsx  # 即梦生产工作台（专业工作台布局）
-│       └── settings/page.tsx        # 项目设置（模型供应商切换）
+│       └── settings/page.tsx        # 项目内容参数设置
 ```
 
 ### 10.2 状态管理
@@ -1010,6 +1054,7 @@ CLAUDE_BASE_URL=https://api.anthropic.com
 GPT56_API_KEY=...
 GPT56_BASE_URL=https://api.openai.com/v1
 AI_PROVIDER_CONFIG_PATH=./config/ai-providers.json
+AI_CREDENTIALS_ENCRYPTION_KEY=至少32字符的部署级主密钥
 
 # 单项目容量
 PROJECT_QUOTA_BYTES=1073741824
@@ -1025,7 +1070,7 @@ PROJECT_QUOTA_BYTES=1073741824
 
 - **单元测试**：Vitest；模块内纯函数、适配器、状态机、Schema 校验。
 - **集成测试**：Vitest + testcontainers；Prisma + Postgres + Redis 真实容器。
-- **端到端测试**：Playwright；覆盖 MVP 验收标准第 18 章 12 条路径。
+- **端到端测试**：Playwright；覆盖 MVP 验收标准第 18 章 13 条路径。
 
 ### 18.2 AI 相关测试
 
@@ -1064,6 +1109,7 @@ PROJECT_QUOTA_BYTES=1073741824
 - M2 不直接实现完整剧本、分镜和 Seedance 提示词链路；这些能力进入后续里程碑。
 
 ### M3 故事到即梦提示词主链路
+- 完成工作空间级模型设置中心、安全密钥管理和逐 Agent Provider/Model 路由。
 - 完成剧集规划、单集剧本、自动分镜、SeedanceAdapter 和提示词版本。
 - 从已确认的共创草稿出发，跑通“规划 → 剧本 → 分镜 → 即梦提示词”。
 

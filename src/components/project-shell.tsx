@@ -36,6 +36,9 @@ export function ProjectShell({ projectId, projectName, children, actions }: Proj
             <Icon size={17} /> {label}
           </Link>
         ))}
+        <Link className={`nav-item ${pathname === "/settings/ai" ? "active" : ""}`} href="/settings/ai">
+          <Settings2 size={17} /> 模型设置
+        </Link>
         {projectId && (
           <>
             <div className="nav-label">生产阶段</div>
@@ -44,7 +47,7 @@ export function ProjectShell({ projectId, projectName, children, actions }: Proj
             <div className="nav-item"><Settings2 size={17} /> 项目设置</div>
           </>
         )}
-        <div className="sidebar-bottom">M2 · AI 故事共创<br />原始意图 · 关键决策 · 故事骨架</div>
+        <div className="sidebar-bottom">M3 · 多 Agent 创作工作流<br />供应商路由 · Prompt · 可追踪执行</div>
       </aside>
       <main className="app-main">
         <header className="app-topbar">

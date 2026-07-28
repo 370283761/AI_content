@@ -484,9 +484,11 @@
 
 ### 4.5 供应商路由
 
-- 默认路由由 `config/ai-providers.json` 定义。
-- 业务代码可通过 `provider` 参数强制切换（例如某任务失败后重试用备选）。
+- M3 起支持工作空间级 `AIProviderSetting` 与 `AIModelRoute`；数据库路由优先于 `config/ai-providers.json` 文件回退。
+- 用户通过 `/settings/ai` 配置供应商、Base URL、默认模型、API Key 和每个 Agent 任务的调用模型，页面不得直接改写配置文件。
+- 业务代码可通过 `provider` / `model` 参数做单次内部实验覆盖，但不得把覆盖固化在业务模块。
 - 切换时必须共享同一份 Schema；如两家模型对 JSON 稳定性差异较大，可在 Agent 内做输出后处理。
+- API Key 只允许服务端解密使用；客户端响应、日志、AITask、Prompt 和 Trace 中不得出现明文。
 
 ### 4.6 提示词模板管理
 
@@ -576,7 +578,7 @@
 2. **不得越界修改**：LocalEditAgent 只能改选中字段；OptimizerAgent 只能改提示词字段。
 3. **不得覆盖锁定内容**：所有写入必须先经 `lockGuard`。
 4. **不得静默重生成下游**：影响传播必须由用户显式确认。
-5. **不得在业务代码里写死模型 ID / URL / Key**：所有配置通过网关与 `config/ai-providers.json`。
+5. **不得在业务代码里写死模型 ID / URL / Key**：所有配置通过网关解析工作空间设置，并以 `config/ai-providers.json` 和环境变量作为回退。
 6. **不得整包发送项目上下文**：避免成本失控与内容漂移。
 7. **不得输出含 Markdown 或注释的 JSON**：模型必须返回纯 JSON。
 8. **不得在客户端直接调用模型**：所有 AI 调用经服务端网关。

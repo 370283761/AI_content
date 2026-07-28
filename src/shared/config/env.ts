@@ -14,6 +14,7 @@ const envSchema = z.object({
   PROJECT_QUOTA_BYTES: z.coerce.bigint().default(1_073_741_824n),
   LOG_LEVEL: z.string().default("info"),
   AI_PROVIDER_CONFIG_PATH: z.string().default("./config/ai-providers.json"),
+  AI_CREDENTIALS_ENCRYPTION_KEY: z.string().min(32).optional(),
   CLAUDE_API_KEY: z.string().optional(),
   GPT56_API_KEY: z.string().optional(),
 });

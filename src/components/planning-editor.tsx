@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AIProviderBadge } from "@/src/components/ai-provider-badge";
 import { StageStepper } from "@/src/components/stage-stepper";
 
 type Episode = { id: string; order: number; title: string; hook: string; goal: string; conflict: string; mainPlot: string; cliffhanger: string; targetDuration: number; scenes: Array<{ durationEst: number; shots: unknown[] }> };
@@ -16,7 +17,7 @@ async function api(url: string, init?: RequestInit) {
   return result;
 }
 
-export function PlanningEditor({ projectId, initialEpisodes }: { projectId: string; initialEpisodes: Episode[] }) {
+export function PlanningEditor({ projectId, initialEpisodes, aiRuntime }: { projectId: string; initialEpisodes: Episode[]; aiRuntime: { provider: string; model: string; isMock: boolean } }) {
   const [episodes, setEpisodes] = useState(initialEpisodes);
   const [message, setMessage] = useState("");
   const [draggedId, setDraggedId] = useState("");
@@ -100,7 +101,7 @@ export function PlanningEditor({ projectId, initialEpisodes }: { projectId: stri
 
   return <>
     <StageStepper active="planning" projectId={projectId} />
-    <div className="page-head"><div><h1 className="page-title">剧集规划</h1><p className="page-copy">先让 AI 根据已确认设定生成整季骨架，再逐集人工调整钩子、冲突和结尾悬念。</p></div><button className="button" disabled={generating} onClick={() => void generatePlanning()} type="button"><Sparkles size={15} />{generating ? "正在生成整季…" : "AI 生成整季规划"}</button></div>
+    <div className="page-head"><div><h1 className="page-title">剧集规划</h1><p className="page-copy">先让 AI 根据已确认设定生成整季骨架，再逐集人工调整钩子、冲突和结尾悬念。</p></div><div className="ai-action-runtime compact"><AIProviderBadge {...aiRuntime} /><button className="button" disabled={generating} onClick={() => void generatePlanning()} type="button"><Sparkles size={15} />{generating ? "正在生成整季…" : "AI 生成整季规划"}</button></div></div>
     {message && <div className="warning" style={{ marginBottom: 14 }}>{message}</div>}
     {issues.length > 0 && <div className="card" style={{ marginBottom: 14 }}><strong>一致性提醒</strong>{issues.map((issue) => <p key={`${issue.episodeOrder}-${issue.message}`} style={{ marginBottom: 0 }}>第 {issue.episodeOrder} 集：{issue.message}</p>)}</div>}
     <div className="grid" style={{ gridTemplateColumns: "1fr 350px", alignItems: "start" }}>

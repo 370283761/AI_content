@@ -4,10 +4,9 @@ import { AITaskStatus, Prisma } from "@prisma/client";
 import type { ZodType } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-import { loadAIProviderConfig } from "@/src/ai/config";
+import { resolveAIExecutionConfig } from "@/src/ai/execution-config";
 import { resolveAIProvider } from "@/src/ai/provider-registry";
 import type { ProviderResponse, ProviderUsage, TaskKind } from "@/src/ai/types";
-import { getProject } from "@/src/modules/projects/service";
 import { prisma } from "@/src/shared/db/prisma";
 import { logEvent } from "@/src/shared/logger";
 
@@ -20,6 +19,7 @@ export type GatewayRequest<T> = {
   contextRefs?: Array<{ type: string; id: string; version?: string }>;
   hints?: { maxTokens?: number; temperature?: number; timeoutMs?: number };
   provider?: string;
+  model?: string;
   traceId?: string;
   versions?: { agent: string; prompt: string; schema: string };
 };
@@ -96,13 +96,12 @@ function addUsage(total: ProviderUsage, usage: ProviderUsage) {
 }
 
 export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayResult<T>> {
-  await getProject(request.projectId);
-  const config = await loadAIProviderConfig();
-  const providerName = request.provider ?? config.task_routing[request.task];
-  if (!providerName) throw new Error(`AI task routing not configured: ${request.task}`);
-  const providerConfig = config.providers[providerName];
-  if (!providerConfig) throw new Error(`AI provider not configured: ${providerName}`);
-  const model = providerConfig.models.default;
+  const execution = await resolveAIExecutionConfig(request.projectId, request.task, {
+    provider: request.provider,
+    model: request.model,
+  });
+  const providerName = execution.providerKey;
+  const model = execution.model;
   const traceId = request.traceId ?? randomUUID();
   const startedAt = new Date();
   const inputHash = hash(request.input);
@@ -117,7 +116,12 @@ export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayRe
       promptVersion: request.versions?.prompt ?? "unversioned",
       schemaVersion: request.versions?.schema ?? "unversioned",
       renderedPrompt: request.system,
-      inputRef: { input: request.input, contextRefs: request.contextRefs ?? [], inputHash } as Prisma.InputJsonValue,
+      inputRef: {
+        input: request.input,
+        contextRefs: request.contextRefs ?? [],
+        inputHash,
+        execution: { source: execution.source },
+      } as Prisma.InputJsonValue,
     },
   });
   const totalUsage: ProviderUsage = { promptTokens: 0, outputTokens: 0, costCents: 0 };
@@ -127,7 +131,7 @@ export async function invokeAI<T>(request: GatewayRequest<T>): Promise<GatewayRe
 
   try {
     await prisma.aITask.update({ where: { id: task.id }, data: { status: AITaskStatus.running, startedAt } });
-    const provider = await resolveAIProvider(providerName);
+    const provider = await resolveAIProvider(execution);
     const jsonSchema = zodToJsonSchema(request.schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;
     let repair: { attempt: number; rawOutput: string; issues: Array<{ path: string; message: string }> } | undefined;
 

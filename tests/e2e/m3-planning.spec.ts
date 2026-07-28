@@ -9,6 +9,8 @@ test("M3 剧集规划：AI 生成整季并支持单集重生成", async ({ page 
   await expect(page).toHaveURL(/\/projects\/[^/]+\/co-creation/);
   await page.getByRole("link", { name: "剧集规划" }).click();
   await expect(page.getByRole("heading", { name: "剧集规划" })).toBeVisible();
+  await expect(page.getByText("模拟 AI")).toBeVisible();
+  await expect(page.getByText("mock-structured-v1")).toBeVisible();
   await page.getByRole("button", { name: "AI 生成整季规划" }).click();
   await expect(page.getByText(/AI 已生成 6 集规划/)).toBeVisible();
   await expect(page.getByText("EP 01")).toBeVisible();

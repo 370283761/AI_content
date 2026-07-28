@@ -2,11 +2,11 @@
 
 > 帮助创作者把故事创意或平台生成的小说章节转化为可在即梦（Seedance 2.0）逐镜头生产的视频剧集方案，并管理剧本、分镜、提示词、一致性和制作进度的 AI 创作工作台。
 
-**当前状态**：M3.1 开发中；M2 AI 共创画布已完成，正在接入 PlannerAgent 规划主链路
+**当前状态**：M3.0 模型设置中心与 M3.1 PlannerAgent 核心切片已完成；下一步进入 M3.2 WriterAgent 单集剧本
 
-**版本**：V0.2 应用与共创体验基线
+**版本**：V0.3 模型配置与剧集规划基线
 
-**更新时间**：2026-07-17
+**更新时间**：2026-07-28
 
 ---
 
@@ -124,6 +124,13 @@
 - 导出前检查（缺失项警告）
 - ZIP 打包下载
 
+### 11. 模型设置与运行透明
+- `/settings/ai` 配置 Mock、Claude 与 OpenAI 兼容供应商
+- API Key 使用 AES-256-GCM 服务端加密，页面仅显示末四位
+- 为每个 Agent 任务独立设置 Provider 与 Model
+- 数据库设置覆盖只读文件回退，支持显式连接测试
+- 共创页与规划页标识“模拟 AI”或真实 Provider/Model
+
 ---
 
 ## 已确认的产品决策（第 20 章）
@@ -153,6 +160,7 @@ pnpm install
 # 2. 配置环境变量
 cp .env.example .env
 # 默认使用 MockProvider，本地开发不需要 AI API Key
+# 如果要在页面保存 API Key，请设置至少 32 字符的 AI_CREDENTIALS_ENCRYPTION_KEY
 
 # 3. 启动依赖服务（Postgres、Redis、MinIO）
 docker compose up -d
@@ -235,9 +243,16 @@ M1 实施顺序与发布门禁见 [开发计划](./docs/DEVELOPMENT_PLAN.md)，�
 - [x] AI 工程实验台只读 Trace（`/dev/ai-lab` 已提供任务、上下文、版本、输出和修复尝试查看）
 - [x] 共创结果映射为详细设定草稿（集成测试 7 文件/18 用例，E2E 2/2）
 
-**M3 生产闭环**
-- [ ] PlannerAgent 整季规划（Schema、MockProvider、事务写入和规划页入口已实现，集成门禁待跑）
-- [ ] 提示词版本
+**M3 模型配置与故事到提示词**
+- [x] 模型设置中心（供应商、Base URL、API Key、默认模型和 Agent 任务路由）
+- [x] Mock/真实 Provider 运行状态标识与连接测试
+- [x] PlannerAgent 整季规划、幂等写入、锁定保护和单集重生成核心切片
+- [ ] WriterAgent 单集结构化剧本
+- [ ] StoryboardAgent 自动分镜与基础连续性检查
+- [ ] PromptSmithAgent、SeedanceAdapter、提示词版本和一键复制
+- [ ] 多 Agent Trace、真实模型冒烟执行和固定评估样本（路由来源追踪与显式冒烟脚本已就绪）
+
+**M4 即梦生产闭环**
 - [ ] 镜头状态机
 - [ ] 失败反馈优化
 - [ ] 进度汇总
@@ -248,7 +263,7 @@ M1 实施顺序与发布门禁见 [开发计划](./docs/DEVELOPMENT_PLAN.md)，�
 - [ ] 影响传播
 - [ ] 锁定/版本恢复
 - [ ] 示例项目
-- [ ] MVP 12 条验收标准通过
+- [ ] MVP 13 条验收标准通过
 
 ---
 

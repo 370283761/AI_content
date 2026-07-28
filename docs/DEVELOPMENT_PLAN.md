@@ -2,8 +2,9 @@
 
 > 文档用途：基于当前仓库全部产品、技术、Agent、测试与原型资料，制定从 M0 设计基线到 MVP 可交付版本的实施路线。
 >
-> 当前版本：V0.2
+> 当前版本：V0.3
 > 制定日期：2026-07-17
+> 最近更新：2026-07-28（M3.0 配置中心与 M3.1 规划核心切片通过门禁）
 > 适用范围：MVP（动漫短剧、即梦 Seedance 2.0、外部人工生成与剪辑）
 
 ## M0.5 执行结果
@@ -13,7 +14,7 @@
 - [x] 正式术语统一为即梦 Seedance 2.0、动漫短剧、MD/XLSX/TXT/ZIP。
 - [x] 内容生命周期、字段锁定、版本、单租户和生产状态机已通过 ADR 固化。
 - [x] 生产页确定以专业工作台 B 为主，吸收任务看板状态能力。
-- [x] 功能清单建立为本地任务跟踪主表；当前随共创体验扩展为 48 个功能。
+- [x] 功能清单建立为本地任务跟踪主表；当前随模型设置诉求扩展为 53 个功能。
 - [x] 增加可重复执行的 `npm run validate:m0.5` 基线校验。
 - [x] Git 基线 commit：`a45c61f`。
 
@@ -21,24 +22,27 @@
 
 ## 1. 当前状态判断
 
-项目当前处于 **M3.1 开发中** 的阶段。M1 工程骨架与人工创作闭环、M2 AI 共创画布已经通过真实 PostgreSQL 集成测试和 Playwright E2E；当前开始实现已确认故事到整季规划的生产主链路。
+项目当前处于 **M3.2 待启动** 的阶段。M1 人工创作闭环、M2 AI 共创画布、M3.0 模型配置中心与 M3.1 PlannerAgent 核心切片已经通过隔离 PostgreSQL、Playwright 和生产构建门禁；下一步进入单集结构化剧本。
 
 已经具备：
 
 - MVP V0.3 需求基线及 11 项已确认产品决策。
 - 技术架构、M1 数据模型、API 与本地运行环境。
 - 12 个 AI Agent 的职责与结构化输出约定。
-- 48 个功能点清单和 MVP 验收用例草案。
+- 53 个功能点清单和 MVP 验收用例草案。
 - Next.js、Prisma、Postgres、Redis、MinIO 工程骨架。
 - 项目、故事圣经、剧集、场景、镜头和生产工作台的人工编辑闭环。
 - 已收敛为剧情决策画布的抛弃式共创原型与 ADR-0007。
+- AnalystAgent、DecisionAgent、StoryArchitectAgent、共创确认映射和 AI Trace 实验台。
+- PlannerAgent Schema、MockProvider、事务写入、整季规划与单集重生成入口。
+- 工作空间级 Provider/Model 设置、安全密钥、动态 Gateway 路由、连接测试与运行状态标识。
 
 尚未具备：
 
 - BullMQ AI 队列 Worker（M2.1 首阶段已使用数据库任务状态 + 进程内执行器验证接口）。
-- StoryWorkspace、StoryFact、StoryDecision、StoryNode 正式模型与共创页面。
-- AnalystAgent、DecisionAgent、StoryArchitectAgent 的运行时代码。
-- 自动规划、剧本、分镜、Seedance 提示词和生产反馈链路。
+- 真实模型凭证下的冒烟执行与内容质量评估（显式测试脚本已就绪）。
+- WriterAgent、StoryboardAgent、ContinuityAgent 和 PromptSmithAgent 运行时代码。
+- 单集剧本、自动分镜、Seedance 提示词和生产反馈链路。
 - 导出、连续性、影响传播与发布验收。
 - 真实 AI 调用和即梦提示词效果评估样本。
 
@@ -421,15 +425,36 @@ AnalystAgent
 
 ---
 
-## M3 故事到即梦提示词主链路（10～14 天）
+## M3 故事到即梦提示词主链路（12～17 天）
 
 ### 目标
 
-打通 MVP 最核心路径：已确认故事 → 整季规划 → 单集剧本 → 分镜 → 即梦提示词。
+打通 MVP 最核心路径：配置真实模型 → 已确认故事 → 整季规划 → 单集剧本 → 分镜 → 即梦提示词；同时让 Mock/真实 Provider、Agent 路由、Prompt 和模型版本对工程使用者透明。
+
+### M3.0 模型供应商与调用模型配置（2～3 天）
+
+状态：**已完成（2026-07-28；单元 6/6、配置/Gateway 集成 14/14、设置页 E2E 1/1）**。
+
+覆盖：`FUNC-025`～`FUNC-029`。
+
+- 新增 `/settings/ai` 模型设置中心，配置供应商类型、显示名、Base URL、默认模型、启用状态与 API Key。
+- 支持为 `story_analysis`、`story_decisions`、`story_architecture`、`planning` 等每个 Agent 任务分别选择 Provider 和 Model。
+- 数据库工作空间级配置覆盖 `config/ai-providers.json`；文件配置保持只读回退，不由页面改写。
+- API Key 仅服务端可见，使用 AES-256-GCM 加密保存；环境变量密钥继续作为回退。
+- 支持显式“测试连接”，返回实际 Provider、Model、耗时和可理解错误，不写业务实体。
+- 共创页、规划页显示“模拟 AI”或实际 Provider/Model；完整路由和 Trace 进入 `/dev/ai-lab`。
+- 完整实施步骤见 [AI Provider and Model Settings Implementation Plan](./superpowers/plans/2026-07-27-ai-provider-model-settings.md)。
+
+验收：
+
+- 页面、查询 API、日志和 AITask 不出现 API Key 明文。
+- 用户可以不修改仓库文件完成 Provider、Model 和任务路由配置。
+- 缺少密钥、Provider 禁用或连接失败时，在调用业务 Agent 前得到可理解提示。
+- MockProvider 仍可用于确定性自动化测试，且创作者能明确看出当前是模拟输出。
 
 ### M3.1 剧集规划（2～3 天）
 
-状态：**PlannerAgent Schema、模板、MockProvider、事务写入服务和规划页入口已实现；隔离 PostgreSQL 集成门禁待执行**。
+状态：**核心切片已完成（2026-07-28；规划集成 1/1、规划 E2E 1/1、全套集成 27/27、全套 E2E 4/4）**。
 
 覆盖：`FUNC-030`～`FUNC-033`。
 
@@ -437,17 +462,18 @@ AnalystAgent
 - 整季与分集结果事务写入。
 - 单集局部重生成，不覆盖其他集和锁定内容。
 - 基础剧情问题展示。
+- 通过 M3.0 选择的 Provider/Model 执行，AITask 记录实际路由来源。
 
-### M3.2 单集剧本与局部编辑（2～3 天）
+### M3.2 单集剧本纵向切片（2～3 天）
 
 覆盖：`FUNC-040`～`FUNC-043`。
 
-- WriterAgent 输出结构化 Scene 数组。
-- LocalEditAgent 仅返回选中字段。
-- Scene 的 ContentVersion 和撤销能力。
+- WriterAgent 输出结构化 Scene 数组，优先跑通用户选中的一集。
+- 事务写入 Scene，失败不保留半套场景；锁定 Scene 不被覆盖。
 - 时长估算：对白字数、动作复杂度和目标时长提示。
+- 用户审阅并显式确认后再进入分镜；LocalEditAgent 和完整撤销作为 M3.2b，不阻塞主链路。
 
-### M3.3 自动分镜（2～3 天）
+### M3.3 自动分镜与基础连续性（2～3 天）
 
 覆盖：`FUNC-050`～`FUNC-052`。
 
@@ -455,8 +481,9 @@ AnalystAgent
 - 引用角色、场景和视觉设定。
 - Shot 的结构化 Schema 与 ContentVersion。
 - 批量写入使用事务，失败时不保留不完整镜头集。
+- ContinuityAgent 检查角色数量、服装道具、时间光线、动作状态和时长风险；结果为建议，不阻塞用户。
 
-### M3.4 Seedance 提示词（3～5 天）
+### M3.4 Seedance 提示词（3～4 天）
 
 覆盖：`FUNC-060`～`FUNC-064`。
 
@@ -466,12 +493,22 @@ AnalystAgent
 - PromptVersion、父版本、镜头快照、版本切换和一键复制。
 - 建立至少 20 个固定镜头的提示词评估样本。
 
+### M3.5 多 Agent Trace 与真实模型验收（1～2 天）
+
+- 串联 StoryArchitectAgent → PlannerAgent → WriterAgent → StoryboardAgent → ContinuityAgent → PromptSmithAgent 的 Trace。
+- 每个 Agent 保存实际 Provider、Model、Prompt、Schema、输入快照、耗时、Token 和修复尝试。
+- MockProvider 完整 E2E 保持确定性；真实模型冒烟测试显式开启，不进入普通 CI。
+- 至少用一个示例项目跑通第一集，并记录内容质量、失败点、成本和提示词调整结论。
+
 ### M3 出口标准
 
-- MockProvider 下可以自动完成“共创草稿 → 规划 → 剧本 → 分镜 → 提示词”。
+- 用户无需修改配置文件即可设置供应商、API Key、调用模型和 Agent 任务路由。
+- 创作者页面明确标识 Mock 或真实 Provider/Model。
+- MockProvider 下可以按用户显式确认节点完成“共创草稿 → 规划 → 剧本 → 分镜 → 提示词”。
 - 真实供应商至少成功跑通一部示例项目的第 1 集。
 - 所有 AI 结果均经过 Schema 校验、锁定守卫和版本记录。
 - 用户可以复制每个镜头的即梦提示词。
+- AI 实验台可以还原第一集的完整多 Agent 链路，且不泄露 API Key。
 
 ---
 
@@ -561,7 +598,7 @@ AnalystAgent
 
 ### 目标
 
-补齐入口能力和最终交付物，达到 MVP 12 条发布验收标准。
+补齐入口能力和最终交付物，达到 MVP 13 条发布验收标准。
 
 ### M6.1 小说章节生成（2～3 天）
 
@@ -586,7 +623,7 @@ AnalystAgent
 
 - 建立一套动漫短剧示例项目，不沿用真人原型数据。
 - 实现首次引导、空状态、错误、重试和保存失败 UI。
-- 完成 13 条 E2E 测试和 12 条 MVP 发布验收。
+- 完成 14 条 E2E 测试和 13 条 MVP 发布验收。
 - 核对功能清单、测试用例、README、本地开发环境和项目结构。
 - 完成性能、容量、备份和错误恢复冒烟测试。
 
@@ -595,7 +632,7 @@ AnalystAgent
 - 用户可以从故事创意、生成小说或粘贴小说开始。
 - 用户能完成一集动漫短剧的即梦生产包。
 - ZIP 只包含正式基线规定的 MD、XLSX、TXT 和素材目录。
-- MVP 12 条验收标准全部通过并有测试证据。
+- MVP 13 条验收标准全部通过并有测试证据。
 
 ---
 
@@ -701,10 +738,10 @@ ExportBatch
 |---|---|
 | M1 | 项目 CRUD、自动保存、lockGuard、场景/镜头排序集成测试；人工闭环 E2E |
 | M2 | Gateway 单测；共创状态/来源测试；Analyst/Decision/StoryArchitect Mock E2E |
-| M3 | 5 个创作 Agent Schema；整条 Mock AI E2E；20 个 Seedance 样本 |
+| M3 | Provider/Model 配置安全测试；5 个创作 Agent Schema；整条 Mock AI E2E；真实模型冒烟；20 个 Seedance 样本 |
 | M4 | 状态机全转移测试；上传限制；V1→V2 E2E |
 | M5 | Reference/Impact 图测试；锁定传播；连续性规则集 |
-| M6 | ZIP 内容断言；13 条 E2E；12 条 MVP 发布验收 |
+| M6 | ZIP 内容断言；14 条 E2E；13 条 MVP 发布验收 |
 
 ### 7.3 测试环境原则
 
@@ -732,7 +769,7 @@ ExportBatch
 
 MVP 发布额外要求：
 
-- 12 条产品验收全部通过。
+- 13 条产品验收全部通过。
 - 无 P0/P1 缺陷。
 - AI Schema 成功率和失败恢复达到可接受水平。
 - 导出包在 macOS/Windows 上解压和中文文件名正常。
@@ -775,11 +812,11 @@ MVP 发布额外要求：
 | M0.5 基线收敛 | 2～3 |
 | M1 工程与人工闭环 | 8～12 |
 | M2 AI 基础与共创画布 | 8～12 |
-| M3 故事到提示词 | 10～14 |
+| M3 模型配置与故事到提示词 | 12～17 |
 | M4 生产闭环 | 5～7 |
 | M5 一致性与影响 | 5～8 |
 | M6 导出与验收 | 6～9 |
-| 合计 | 44～65 工作日 |
+| 合计 | 46～68 工作日 |
 
 若需要压缩为首个可用版本，建议在 M3 后发布内部 Alpha：
 

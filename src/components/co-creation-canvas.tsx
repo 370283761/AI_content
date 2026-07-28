@@ -4,6 +4,8 @@ import { Check, CircleHelp, Lock, LockOpen, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
+import { AIProviderBadge } from "@/src/components/ai-provider-badge";
+
 type Certainty = "user_confirmed" | "ai_assumed" | "open";
 type SourceMarkKind = "must_keep" | "adjustable" | "tentative" | "open";
 type SourceMark = { kind: SourceMarkKind; start: number; end: number };
@@ -14,6 +16,11 @@ type Node = { id: string; kind: string; title: string; summary: string; dramatic
 
 type Props = {
   projectId: string;
+  aiRuntimes: {
+    analysis: { provider: string; model: string; isMock: boolean };
+    decisions: { provider: string; model: string; isMock: boolean };
+    architecture: { provider: string; model: string; isMock: boolean };
+  };
   initial: {
     source: { content: string };
     workspace: {
@@ -66,7 +73,7 @@ async function request(url: string, init: RequestInit) {
   return body;
 }
 
-export function CoCreationCanvas({ projectId, initial }: Props) {
+export function CoCreationCanvas({ projectId, aiRuntimes, initial }: Props) {
   const [sourceContent, setSourceContent] = useState(initial.source.content);
   const [activeMark, setActiveMark] = useState<SourceMarkKind>("must_keep");
   const [sourceMarks, setSourceMarks] = useState<SourceMark[]>(marksOf(initial.workspace.sourceMarks));
@@ -274,7 +281,7 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
           <button className="button ghost wide" onClick={markSelection} type="button">标记选中文字为“{markLabels[activeMark]}”</button>
           <p className="help">已添加 {sourceMarks.length} 个区间标记。修改原文会清空旧区间，避免标记错位；原文始终独立保存，不会被 AI 覆盖。</p>
           <button className="button secondary wide" disabled={saving === "saving"} onClick={saveSource} type="button">{saving === "saving" ? "保存中…" : saving === "saved" ? "已保存原始想法" : "保存原始想法"}</button>
-          <button className="button wide" disabled={analysisState === "preparing" || analysisState === "generating"} onClick={analyze} type="button"><Sparkles size={15} />{analysisState === "preparing" ? "正在准备上下文…" : analysisState === "generating" ? "AI 正在理解…" : analysisState === "error" ? "重试 AI 理解" : facts.length ? "让 AI 重新理解" : "让 AI 理解这段想法"}</button>
+          <div className="ai-action-runtime"><AIProviderBadge {...aiRuntimes.analysis} /><button className="button wide" disabled={analysisState === "preparing" || analysisState === "generating"} onClick={analyze} type="button"><Sparkles size={15} />{analysisState === "preparing" ? "正在准备上下文…" : analysisState === "generating" ? "AI 正在理解…" : analysisState === "error" ? "重试 AI 理解" : facts.length ? "让 AI 重新理解" : "让 AI 理解这段想法"}</button></div>
         </aside>
 
         <main className={`card co-story-panel co-panel-${mobilePanel === "story" ? "active" : "inactive"}`}>
@@ -287,7 +294,7 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
               <div className="snapshot-groups">
                 {(["user_confirmed", "ai_assumed", "open"] as Certainty[]).map((status) => <section className="snapshot-group" key={status}><div className="group-title"><strong>{certaintyLabels[status]}</strong><small>{groups[status].length} 项</small></div>{groups[status].map((fact) => { const evidence = fact.sourceQuote ? { label: "原文依据", text: fact.sourceQuote } : fact.rationale ? { label: "推断依据", text: fact.rationale } : fact.impact ? { label: "剧情影响", text: fact.impact } : null; return <div className={`fact-row co-fact ${expandedFactId === fact.id ? "expanded" : ""}`} key={fact.id}><button aria-label={fact.locked ? "解锁事实" : "锁定事实"} className={`fact-lock ${fact.locked ? "locked" : ""}`} onClick={() => toggleFactLock(fact)} type="button">{fact.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button><span><b>{fact.statement}</b>{expandedFactId === fact.id && evidence && <small className="fact-evidence"><em>{evidence.label}</em>{evidence.text}</small>}</span><div className="fact-actions">{evidence && <button className="button ghost small" onClick={() => setExpandedFactId(expandedFactId === fact.id ? "" : fact.id)} type="button">{expandedFactId === fact.id ? "收起依据" : "看依据"}</button>}{status === "ai_assumed" && <button className="button ghost small" onClick={() => patchFact(fact, { status: "user_confirmed" })} type="button">采纳</button>}<button className="button ghost small" disabled={fact.locked} onClick={() => correctFact(fact)} type="button">纠正</button></div></div>; })}</section>)}
               </div>
-              {nodes.length === 0 && <div className="story-map-cta"><div><strong>准备把理解整理成故事骨架？</strong><p>这一步只生成可审阅草稿，不会直接创建正式分集。</p></div><button className="button" disabled={architectureState === "generating"} onClick={generateStoryMap} type="button"><Sparkles size={14} />{architectureState === "generating" ? "正在整理故事骨架…" : architectureState === "error" ? "重试生成故事骨架" : "生成故事骨架"}</button></div>}
+              {nodes.length === 0 && <div className="story-map-cta"><div><strong>准备把理解整理成故事骨架？</strong><p>这一步只生成可审阅草稿，不会直接创建正式分集。</p></div><div className="ai-action-runtime compact"><AIProviderBadge {...aiRuntimes.architecture} /><button className="button" disabled={architectureState === "generating"} onClick={generateStoryMap} type="button"><Sparkles size={14} />{architectureState === "generating" ? "正在整理故事骨架…" : architectureState === "error" ? "重试生成故事骨架" : "生成故事骨架"}</button></div></div>}
               {nodes.length > 0 && <div className="story-node-list">{nodes.map((node, index) => <article className="story-node" key={node.id}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{node.title}</strong><p>{node.summary}</p><small>{node.dramaticFunction}</small></div><i className={`certainty ${node.status}`}>{certaintyLabels[node.status]}</i></article>)}</div>}
               {nodes.length > 0 && <button className="button ghost wide" disabled={architectureState === "generating"} onClick={generateStoryMap} type="button">{architectureState === "generating" ? "正在重新整理…" : "重新生成故事骨架"}</button>}
               {nodes.length > 0 && phase !== "ready" && <div className="confirmation-panel"><div className="section-kicker">确认边界</div><h3>把共创草稿变成可编辑设定</h3><p>这一步会创建 StoryBible、角色、关系、第一季和分集草稿。不会生成镜头，也不会发送到外部视频平台。</p><div className="confirmation-summary"><span><b>{facts.filter((fact) => fact.status === "user_confirmed").length}</b> 用户确定</span><span><b>{facts.filter((fact) => fact.status === "ai_assumed" || nodes.some((node) => node.status === "ai_assumed")).length}</b> AI 暂定</span><span><b>{unresolvedItems.length + pendingDecisionCount}</b> 尚未决定</span></div>{(unresolvedItems.length > 0 || pendingDecisionCount > 0) && <div className="warning">仍有 {unresolvedItems.length + pendingDecisionCount} 项未决内容。允许 AI 暂定后可以继续，未决内容会保留为待补充。</div>}<div className="inline-actions"><button className="button secondary" disabled={confirmationState === "mapping" || pendingDecisionCount > 0} onClick={() => void confirmMapping(false)} type="button">确认明确内容</button><button className="button" disabled={confirmationState === "mapping"} onClick={() => void confirmMapping(true)} type="button">{confirmationState === "mapping" ? "正在生成草稿…" : "允许 AI 暂定继续"}</button></div></div>}
@@ -300,7 +307,7 @@ export function CoCreationCanvas({ projectId, initial }: Props) {
           <div className="section-kicker">当前关键决策</div>
           {decisionState === "generating" && <div className="analysis-run generating"><span><Sparkles size={15} /></span><div><strong>DecisionAgent 正在筛选高影响缺口</strong><small>最多生成 3 题，普通细节不会打断你</small></div><b>AI</b></div>}
           {!activeDecision ? (
-            <div className="co-empty compact"><CircleHelp size={23} /><strong>{completedDecisionCount ? "这一轮关键决策已处理完成" : "暂时没有需要你回答的问题"}</strong><p>{facts.length ? completedDecisionCount ? "已做出的选择会进入下一步故事骨架；也可以基于剩余缺口再生成一轮。" : "让 AI 从尚未决定的缺口中筛选真正改变剧情方向的问题。" : "理解快照完成后，AI 每轮最多提出 3 个高影响问题。"}</p>{facts.length > 0 && <button className="button wide" disabled={decisionState === "generating"} onClick={generateDecisions} type="button"><Sparkles size={14} />{decisionState === "generating" ? "正在生成关键决策…" : decisionState === "error" ? "重试生成关键决策" : completedDecisionCount ? "生成下一轮关键决策" : "生成关键决策"}</button>}</div>
+            <div className="co-empty compact"><CircleHelp size={23} /><strong>{completedDecisionCount ? "这一轮关键决策已处理完成" : "暂时没有需要你回答的问题"}</strong><p>{facts.length ? completedDecisionCount ? "已做出的选择会进入下一步故事骨架；也可以基于剩余缺口再生成一轮。" : "让 AI 从尚未决定的缺口中筛选真正改变剧情方向的问题。" : "理解快照完成后，AI 每轮最多提出 3 个高影响问题。"}</p>{facts.length > 0 && <div className="ai-action-runtime"><AIProviderBadge {...aiRuntimes.decisions} /><button className="button wide" disabled={decisionState === "generating"} onClick={generateDecisions} type="button"><Sparkles size={14} />{decisionState === "generating" ? "正在生成关键决策…" : decisionState === "error" ? "重试生成关键决策" : completedDecisionCount ? "生成下一轮关键决策" : "生成关键决策"}</button></div>}</div>
           ) : (
             <>
               <div className="decision-count">待处理 {decisions.filter((decision) => decision.status === "pending").length} 题 · 已完成 {completedDecisionCount} 题</div>
