@@ -147,6 +147,12 @@ a { color: inherit; text-decoration: none; }
 .scene-item.active { color: var(--green); background: var(--green-soft); }
 .script-paper { padding: 26px 32px; min-height: 650px; }
 .scene-heading { padding-bottom: 10px; border-bottom: 2px solid var(--ink); margin-bottom: 19px; font-weight: 850; }
+.scene-lock-state { padding: 5px 7px; border-radius: 99px; color: var(--muted); background: #edf0ed; font-size: 9px; font-weight: 800; }
+.scene-lock-state.locked { color: var(--green); background: var(--green-soft); }
+.scene-character-options { display: flex; flex-wrap: wrap; gap: 7px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; }
+.scene-character-options label { color: var(--muted); font-size: 11px; }
+.script-warning-list { padding: 12px 15px; }
+.script-warning-list p { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
 .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .metric { padding: 10px; background: #f4f6f3; border-radius: 9px; }
 .metric strong { display: block; font-size: 18px; }

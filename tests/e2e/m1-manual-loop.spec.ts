@@ -30,7 +30,7 @@ test("人工创作闭环：项目到生产工作台", async ({ page }) => {
   await page.getByPlaceholder("新场景标题").fill("后台化妆间");
   await page.getByRole("button", { name: "新增场景" }).click();
   await page.getByLabel("画面描述").fill("林晚在镜中看见被撕掉一角的出生证明。 ");
-  await page.getByRole("link", { name: "下一步：分镜编辑" }).click();
+  await page.getByRole("button", { name: "确认剧本并进入分镜" }).click();
   for (let index = 0; index < 12; index += 1) {
     await page.getByRole("button", { name: "新增镜头" }).click();
   }
