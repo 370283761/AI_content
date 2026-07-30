@@ -2,9 +2,9 @@
 
 > 文档用途：基于当前仓库全部产品、技术、Agent、测试与原型资料，制定从 M0 设计基线到 MVP 可交付版本的实施路线。
 >
-> 当前版本：V0.3
+> 当前版本：V0.4
 > 制定日期：2026-07-17
-> 最近更新：2026-07-28（M3.0 配置中心与 M3.1 规划核心切片通过门禁）
+> 最近更新：2026-07-30（M3.2 WriterAgent 单集剧本切片通过门禁）
 > 适用范围：MVP（动漫短剧、即梦 Seedance 2.0、外部人工生成与剪辑）
 
 ## M0.5 执行结果
@@ -14,7 +14,7 @@
 - [x] 正式术语统一为即梦 Seedance 2.0、动漫短剧、MD/XLSX/TXT/ZIP。
 - [x] 内容生命周期、字段锁定、版本、单租户和生产状态机已通过 ADR 固化。
 - [x] 生产页确定以专业工作台 B 为主，吸收任务看板状态能力。
-- [x] 功能清单建立为本地任务跟踪主表；当前随模型设置诉求扩展为 53 个功能。
+- [x] 功能清单建立为本地任务跟踪主表；当前随模型设置诉求扩展为 54 个功能。
 - [x] 增加可重复执行的 `npm run validate:m0.5` 基线校验。
 - [x] Git 基线 commit：`a45c61f`。
 
@@ -22,27 +22,28 @@
 
 ## 1. 当前状态判断
 
-项目当前处于 **M3.2 待启动** 的阶段。M1 人工创作闭环、M2 AI 共创画布、M3.0 模型配置中心与 M3.1 PlannerAgent 核心切片已经通过隔离 PostgreSQL、Playwright 和生产构建门禁；下一步进入单集结构化剧本。
+项目当前处于 **M3.2 已完成、M3.3 待启动** 的阶段。M1 人工创作闭环、M2 AI 共创画布、M3.0 模型配置中心、M3.1 PlannerAgent 与 M3.2 WriterAgent 核心切片已经通过隔离 PostgreSQL、Playwright 和生产构建门禁；下一步进入自动分镜与基础连续性。
 
 已经具备：
 
 - MVP V0.3 需求基线及 11 项已确认产品决策。
 - 技术架构、M1 数据模型、API 与本地运行环境。
 - 12 个 AI Agent 的职责与结构化输出约定。
-- 53 个功能点清单和 MVP 验收用例草案。
+- 54 个功能点清单和 MVP 验收用例草案。
 - Next.js、Prisma、Postgres、Redis、MinIO 工程骨架。
 - 项目、故事圣经、剧集、场景、镜头和生产工作台的人工编辑闭环。
 - 已收敛为剧情决策画布的抛弃式共创原型与 ADR-0007。
 - AnalystAgent、DecisionAgent、StoryArchitectAgent、共创确认映射和 AI Trace 实验台。
 - PlannerAgent Schema、MockProvider、事务写入、整季规划与单集重生成入口。
+- WriterAgent Schema、MockProvider、原子剧本写入、锁定保护、审阅和显式确认入口。
 - 工作空间级 Provider/Model 设置、安全密钥、动态 Gateway 路由、连接测试与运行状态标识。
 
 尚未具备：
 
 - BullMQ AI 队列 Worker（M2.1 首阶段已使用数据库任务状态 + 进程内执行器验证接口）。
 - 真实模型凭证下的冒烟执行与内容质量评估（显式测试脚本已就绪）。
-- WriterAgent、StoryboardAgent、ContinuityAgent 和 PromptSmithAgent 运行时代码。
-- 单集剧本、自动分镜、Seedance 提示词和生产反馈链路。
+- StoryboardAgent、ContinuityAgent 和 PromptSmithAgent 运行时代码。
+- 自动分镜、Seedance 提示词和生产反馈链路。
 - 导出、连续性、影响传播与发布验收。
 - 真实 AI 调用和即梦提示词效果评估样本。
 
@@ -464,14 +465,15 @@ AnalystAgent
 - 基础剧情问题展示。
 - 通过 M3.0 选择的 Provider/Model 执行，AITask 记录实际路由来源。
 
-### M3.2 单集剧本纵向切片（2～3 天）
+### M3.2 单集剧本纵向切片（已完成 2026-07-29）
 
 覆盖：`FUNC-040`～`FUNC-043`。
 
-- WriterAgent 输出结构化 Scene 数组，优先跑通用户选中的一集。
-- 事务写入 Scene，失败不保留半套场景；锁定 Scene 不被覆盖。
-- 时长估算：对白字数、动作复杂度和目标时长提示。
-- 用户审阅并显式确认后再进入分镜；LocalEditAgent 和完整撤销作为 M3.2b，不阻塞主链路。
+- WriterAgent 输出结构化 Scene 数组，支持用户选中的分集生成和重生成。
+- 单事务写入 Scene，Schema/Provider 失败不保留半套场景；锁定 Scene 与锁定字段不被覆盖。
+- 未知角色/地点只返回可见提醒，不自动创建资产；已有 Shot 时拒绝静默重生成。
+- 页面显示实际 Provider/Model，用户审阅、锁定/解锁后显式确认进入分镜；确认不自动创建 Shot。
+- LocalEditAgent、完整撤销和自动分镜分别留到 M3.2b/M3.3。
 
 ### M3.3 自动分镜与基础连续性（2～3 天）
 
